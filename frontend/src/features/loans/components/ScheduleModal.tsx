@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FileClock } from "lucide-react";
 import { FormModal } from "@/shared/ui/FormModal";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
-import { EmptyState, FilterChips, InfoTile } from "@/shared/ui/layout";
+import { EmptyState, FilterChips, InfoTile, TableFooter } from "@/shared/ui/layout";
 import { DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
 import { formatCurrency, type Loan } from "../data";
 import { useLoanSchedule } from "../hooks";
@@ -91,20 +91,7 @@ export function ScheduleModal({ loan, onClose }: { loan: Loan; onClose: () => vo
             </TBody>
           </DataTable>
         )}
-        <div className="flex min-h-10.75 items-center justify-between border-t border-border px-3 text-3xs text-subtle-foreground">
-          <span>
-            Showing {shown.length} of {loan.remaining} installments
-          </span>
-          <div className="flex items-center gap-2">
-            <button type="button" disabled className="disabled:opacity-60">
-              Previous
-            </button>
-            <span className="grid size-5.75 place-items-center rounded-xs bg-primary-soft font-semibold text-primary-strong">
-              1
-            </span>
-            <button type="button">Next</button>
-          </div>
-        </div>
+        <TableFooter compact shown={shown.length} total={loan.remaining} noun="installments" />
       </div>
     </FormModal>
   );

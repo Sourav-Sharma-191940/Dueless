@@ -1,5 +1,7 @@
-import type { ComponentProps, ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+"use client";
+
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { ChevronDown, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 
 /*
@@ -48,7 +50,7 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <label className={cn("grid content-start gap-1.5 text-2xs font-semibold text-muted-foreground", className)}>
+    <label className={cn("grid content-start gap-1.5 text-xs font-semibold text-muted-foreground", className)}>
       <span>
         {label}
         {required && <b className="text-destructive"> *</b>}
@@ -56,18 +58,18 @@ export function Field({
       </span>
       {children}
       {error ? (
-        <em role="alert" className="text-3xs font-medium text-destructive not-italic">
+        <em role="alert" className="text-2xs font-medium text-destructive not-italic">
           {error}
         </em>
       ) : hint ? (
-        <span className="text-3xs font-normal text-subtle-foreground">{hint}</span>
+        <span className="text-2xs font-normal text-subtle-foreground">{hint}</span>
       ) : null}
     </label>
   );
 }
 
 const controlClass =
-  "h-9.25 w-full min-w-0 rounded-sm border border-input bg-card px-2.5 text-xs text-foreground outline-none transition placeholder:text-subtle-foreground focus:border-primary-accent focus:ring-3 focus:ring-ring disabled:opacity-60 aria-invalid:border-destructive aria-invalid:bg-destructive-soft";
+  "h-9.25 w-full min-w-0 rounded-sm border border-input bg-card px-2.5 text-sm text-foreground outline-none transition placeholder:text-subtle-foreground focus:border-primary-accent focus:ring-3 focus:ring-ring disabled:opacity-60 aria-invalid:border-destructive aria-invalid:bg-destructive-soft";
 
 type InvalidProp = { invalid?: boolean };
 
@@ -113,7 +115,7 @@ export function AffixInput({
   return (
     <span
       className={cn(
-        "flex h-9.25 items-center overflow-hidden rounded-sm border border-input bg-card text-xs transition focus-within:border-primary-accent focus-within:ring-3 focus-within:ring-ring",
+        "flex h-9.25 items-center overflow-hidden rounded-sm border border-input bg-card text-sm transition focus-within:border-primary-accent focus-within:ring-3 focus-within:ring-ring",
         invalid && "border-destructive bg-destructive-soft",
         className,
       )}
@@ -157,9 +159,75 @@ export function CheckTile({
         className="size-3.75 shrink-0 accent-primary"
       />
       <span className="flex flex-col gap-0.5">
-        <strong className="text-xs text-foreground">{title}</strong>
-        {description && <small className="text-3xs font-normal text-subtle-foreground">{description}</small>}
+        <strong className="text-sm text-foreground">{title}</strong>
+        {description && <small className="text-2xs font-normal text-subtle-foreground">{description}</small>}
       </span>
     </label>
+  );
+}
+
+/** On/off switch with a visible label, e.g. "Compare with previous period". */
+export function Switch({
+  checked,
+  onChange,
+  children,
+  className,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "inline-flex items-center gap-2 rounded-sm text-xs font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "relative h-4.5 w-8 shrink-0 rounded-full bg-border-strong transition-colors",
+          checked && "bg-primary",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 left-0.5 size-3.5 rounded-full bg-card shadow-card transition-transform",
+            checked && "translate-x-3.5",
+          )}
+        />
+      </span>
+      {children}
+    </button>
+  );
+}
+
+/** Password field with a show/hide button. */
+export function PasswordInput({ invalid, className, ...props }: Omit<ComponentProps<"input">, "type"> & InvalidProp) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <span className="relative flex items-center">
+      <Input
+        {...props}
+        type={visible ? "text" : "password"}
+        invalid={invalid}
+        className={cn("pr-9.5", className)}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((current) => !current)}
+        aria-label={visible ? "Hide password" : "Show password"}
+        aria-pressed={visible}
+        className="absolute right-1 grid size-7.5 place-items-center rounded-sm text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
+      >
+        {visible ? <EyeOff size="1rem" /> : <Eye size="1rem" />}
+      </button>
+    </span>
   );
 }

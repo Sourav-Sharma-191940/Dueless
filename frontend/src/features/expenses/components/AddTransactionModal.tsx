@@ -3,10 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/shared/ui/primitives";
+import { SegmentedControl } from "@/shared/ui/layout";
 import { FormModal } from "@/shared/ui/FormModal";
 import { DialogFooter } from "@/shared/ui/dialog";
 import { AffixInput, Field, FormGrid, FormRow, FormSelect, Input, Textarea } from "@/shared/ui/form";
-import { cn } from "@/shared/lib/utils";
 import type { NewTransaction } from "../api";
 import { expenseCategories, incomeCategories, paymentMethods, type TransactionType } from "../data";
 
@@ -53,35 +53,19 @@ export function AddTransactionModal({
       onSubmit={submit}
       onClose={onClose}
     >
-      <div
-        role="group"
-        aria-label="Transaction type"
-        className="mb-3 grid grid-cols-2 gap-1 rounded-md bg-secondary p-1"
-      >
-        {(
-          [
-            { value: "Expense", icon: ArrowDownRight },
-            { value: "Income", icon: ArrowUpRight },
-          ] as const
-        ).map(({ value, icon: Icon }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={type === value}
-            onClick={() => {
-              setType(value);
-              setCategory("");
-            }}
-            className={cn(
-              "flex h-8.5 items-center justify-center gap-1.5 rounded-sm text-xs font-semibold text-muted-foreground transition",
-              type === value && "bg-card text-primary-strong shadow-card",
-            )}
-          >
-            <Icon size="0.9375rem" />
-            {value}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Transaction type"
+        className="mb-3"
+        value={type}
+        onChange={(value) => {
+          setType(value);
+          setCategory("");
+        }}
+        options={[
+          { value: "Expense", icon: ArrowDownRight },
+          { value: "Income", icon: ArrowUpRight },
+        ]}
+      />
       <FormGrid>
         <Field label="Description" required error={invalid(description) && "Enter a description."}>
           <Input

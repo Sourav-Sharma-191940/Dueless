@@ -23,6 +23,8 @@ import {
   PageStack,
   SearchInput,
   TableFooter,
+  Toolbar,
+  ToolbarFilters,
   ViewToggle,
   type ViewMode,
 } from "@/shared/ui/layout";
@@ -264,14 +266,14 @@ export function SubscriptionsPage() {
           subtitle="Review plans, billing cycles, and renewal dates."
           action={<Badge shape="pill" tone="indigo">{subscriptions.length} services</Badge>}
         />
-        <div className="flex flex-col gap-3 px-3 pb-2.75 sm:px-4 sm:pb-3.25 lg:flex-row lg:items-center lg:justify-between">
+        <Toolbar>
           <SearchInput
             value={query}
             onChange={setQuery}
             placeholder="Search subscriptions..."
             className="lg:w-67.5"
           />
-          <div className="grid grid-cols-2 items-center gap-1.5 sm:flex sm:flex-wrap lg:justify-end">
+          <ToolbarFilters>
             <Select value={category} onChange={setCategory} label="Filter by category">
               <option>All categories</option>
               {subscriptionCategories.map((item) => (
@@ -301,8 +303,8 @@ export function SubscriptionsPage() {
             <div className="max-sm:col-span-2 max-sm:justify-self-end">
               <ViewToggle value={view} onChange={setView} label="Change subscription view" />
             </div>
-          </div>
-        </div>
+          </ToolbarFilters>
+        </Toolbar>
         {visible.length === 0 ? (
           subscriptions.length ? (
             <EmptyState

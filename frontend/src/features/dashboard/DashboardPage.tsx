@@ -22,6 +22,7 @@ import {
   type Tone,
 } from "@/shared/ui/primitives";
 import { CardHeader } from "@/shared/ui/PageHeader";
+import { ColorDot, DonutRing } from "@/shared/ui/DonutChart";
 import { PageStack } from "@/shared/ui/layout";
 import { Select } from "@/shared/ui/Select";
 import { StatGrid } from "@/shared/ui/StatCard";
@@ -34,8 +35,9 @@ import {
   THead,
   TR,
 } from "@/shared/ui/table";
+import type { ChartColor } from "@/shared/lib/chart";
 import { cn } from "@/shared/lib/utils";
-import { currentUser } from "@/shared/config/nav";
+import { useCurrentUser } from "@/shared/auth/session";
 import { SummaryCard } from "./components/SummaryCard";
 import { SpendingChart } from "./components/SpendingChart";
 
@@ -130,35 +132,14 @@ const activities: {
   },
 ];
 
-const categories: { name: string; amount: number; tone: Tone }[] = [
-  { name: "Housing", amount: 28450, tone: "indigo" },
-  { name: "Food & dining", amount: 15240, tone: "emerald" },
-  { name: "Travel", amount: 10820, tone: "amber" },
-  { name: "Other", amount: 12730, tone: "rose" },
+const categories: { name: string; amount: number; color: ChartColor }[] = [
+  { name: "Housing", amount: 28450, color: "indigo" },
+  { name: "Food & dining", amount: 15240, color: "emerald" },
+  { name: "Travel", amount: 10820, color: "amber" },
+  { name: "Other", amount: 12730, color: "rose" },
 ];
 
-/** Theme colour for each tone, used by the donut slices and legend dots. */
-const toneColor: Record<Tone, string> = {
-  indigo: "var(--primary-accent)",
-  emerald: "var(--success)",
-  amber: "var(--chart-amber)",
-  rose: "var(--chart-rose)",
-  slate: "var(--chart-slate)",
-};
-
 const categoryTotal = categories.reduce((sum, item) => sum + item.amount, 0);
-
-/** One conic-gradient slice per category, sized by its share of the total. */
-const donutBackground = (() => {
-  let start = 0;
-  const stops = categories.map((item) => {
-    const end = start + (item.amount / categoryTotal) * 100;
-    const stop = `${toneColor[item.tone]} ${start.toFixed(2)}% ${end.toFixed(2)}%`;
-    start = end;
-    return stop;
-  });
-  return `conic-gradient(${stops.join(", ")})`;
-})();
 
 const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 
@@ -227,6 +208,7 @@ const documentAlerts: {
 const periods = ["Last 3 months", "Last 6 months", "This year"];
 
 export function DashboardPage() {
+  const user = useCurrentUser();
   const [period, setPeriod] = useState("Last 6 months");
 
   return (
@@ -240,7 +222,7 @@ export function DashboardPage() {
             />{" "}
             Wednesday, 11 June
           </div>
-          <h1>Good morning, {currentUser.name.split(" ")[0]}</h1>
+          <h1>Good morning, {user.name.split(" ")[0]}</h1>
           <p className="mt-0.5 text-md text-muted-foreground sm:mt-1 sm:text-base">
             Here&apos;s your personal financial overview.
           </p>
@@ -390,32 +372,22 @@ export function DashboardPage() {
           <Card className="p-3.75 sm:p-4.75">
             <SectionHeader title="Spending by category" />
             <div className="mt-3 mb-1 flex items-center justify-center gap-5 sm:mt-3.5 sm:mb-0 sm:justify-start sm:gap-6">
-              <div
-                role="img"
-                aria-label={`Spending by category, ${rupees(categoryTotal)} in total`}
-                className="relative grid size-26 shrink-0 place-items-center rounded-full sm:size-28"
-                style={{ background: donutBackground }}
+              <DonutRing
+                items={categories}
+                label={`Spending by category, ${rupees(categoryTotal)} in total`}
+                className="size-26 sm:size-28"
+                holeClassName="inset-3.25"
               >
-                <span
-                  aria-hidden
-                  className="absolute inset-3.25 rounded-full bg-card"
-                />
-                <div className="z-1 flex flex-col items-center">
-                  <strong className="text-lg">₹67.2k</strong>
-                  <span className="text-3xs text-subtle-foreground">Total</span>
-                </div>
-              </div>
+                <strong className="text-lg">₹67.2k</strong>
+                <span className="text-3xs text-subtle-foreground">Total</span>
+              </DonutRing>
               <ul className="grid max-w-45 flex-1 gap-2.5 sm:max-w-none">
                 {categories.map((item) => (
                   <li
                     key={item.name}
                     className="grid grid-cols-[0.4375rem_1fr_auto] items-center gap-1.5 text-2xs text-muted-foreground"
                   >
-                    <i
-                      aria-hidden
-                      className="size-1.75 rounded-xs"
-                      style={{ background: toneColor[item.tone] }}
-                    />
+                    <ColorDot color={item.color} />
                     <span>{item.name}</span>
                     <strong className="text-2xs font-semibold text-foreground">
                       {rupees(item.amount)}

@@ -9,6 +9,7 @@ const statusTones: Record<string, Tone> = {
   Active: "emerald",
   Valid: "emerald",
   Paid: "emerald",
+  Completed: "emerald",
   // informational
   Trial: "indigo",
   Upcoming: "indigo",
@@ -16,11 +17,15 @@ const statusTones: Record<string, Tone> = {
   "Expiring soon": "amber",
   "Expiring Soon": "amber",
   "Due soon": "amber",
+  "Due today": "amber",
   // negative
   Expired: "rose",
   Cancelled: "rose",
   Overdue: "rose",
   // inactive
+  Scheduled: "slate",
+  Pending: "slate",
+  Snoozed: "slate",
   Paused: "slate",
   Closed: "slate",
 };

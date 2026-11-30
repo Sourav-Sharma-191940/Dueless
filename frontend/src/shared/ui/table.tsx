@@ -19,9 +19,10 @@ import { cn } from "@/shared/lib/utils";
  *   </DataTable>
  */
 
+// `relative` keeps sr-only (absolutely positioned) header text inside the scroll area.
 export function DataTable({ className, children, ...props }: ComponentProps<"table">) {
   return (
-    <div className="overflow-x-auto border-t border-border max-sm:overflow-visible max-sm:bg-background">
+    <div className="relative overflow-x-auto border-t border-border max-sm:overflow-visible max-sm:bg-background">
       <table className={cn("w-full border-collapse text-xs max-sm:block", className)} {...props}>
         {children}
       </table>

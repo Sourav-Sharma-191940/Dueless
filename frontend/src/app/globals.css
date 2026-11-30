@@ -92,7 +92,20 @@
   --color-chart-amber: var(--chart-amber);
   --color-chart-rose: var(--chart-rose);
   --color-chart-slate: var(--chart-slate);
+  --color-chart-violet: var(--chart-violet);
+  --color-chart-cyan: var(--chart-cyan);
   --color-chart-muted: var(--chart-muted);
+  --color-brand-netflix: var(--brand-netflix);
+  --color-brand-spotify: var(--brand-spotify);
+  --color-brand-youtube: var(--brand-youtube);
+  --color-brand-google: var(--brand-google);
+  --color-brand-google-red: var(--brand-google-red);
+  --color-brand-google-yellow: var(--brand-google-yellow);
+  --color-brand-google-green: var(--brand-google-green);
+  --color-brand-microsoft: var(--brand-microsoft);
+  --color-brand-amazon: var(--brand-amazon);
+  --color-brand-amazon-foreground: var(--brand-amazon-foreground);
+  --color-brand-cult: var(--brand-cult);
   --color-overlay: var(--overlay);
   --color-overlay-soft: var(--overlay-soft);
 

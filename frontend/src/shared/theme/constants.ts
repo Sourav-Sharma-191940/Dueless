@@ -34,7 +34,8 @@ export const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
 
 /**
  * Browser UI colour (mobile address bar). Must match --background in
- * theme.css; Next.js metadata cannot read CSS variables.
+ * theme.css; Next.js metadata cannot read CSS variables. `npm run check:theme`
+ * fails when the two drift apart.
  */
 export const THEME_BROWSER_COLOR: Record<Theme, string> = {
   light: "#f7f8fb",

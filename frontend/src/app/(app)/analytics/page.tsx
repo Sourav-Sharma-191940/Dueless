@@ -1,10 +1,5 @@
-import { ComingSoon } from "@/shared/layout/ComingSoon";
+import { AnalyticsPage } from "@/features/analytics";
 
 export default function Analytics() {
-  return (
-    <ComingSoon
-      title="Analytics"
-      description="Deeper insights across your financial activity. Coming soon."
-    />
-  );
+  return <AnalyticsPage />;
 }

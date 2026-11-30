@@ -31,18 +31,18 @@ html { font-size: clamp(16px, 12px + 0.3125vw, 20px); }
   --font-family-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* Type scale (desktop; compact dashboard density). */
-  --fs-3xs: 0.5rem;     /*  8px — micro captions */
-  --fs-2xs: 0.5625rem;  /*  9px — meta text, badges, table headers */
-  --fs-xs: 0.625rem;    /* 10px — table/list/drawer body */
-  --fs-sm: 0.6875rem;   /* 11px — emphasized list text */
-  --fs-md: 0.75rem;     /* 12px — buttons, page subtitles */
-  --fs-base: 0.8125rem; /* 13px — nav items, card headings (h3) */
-  --fs-lg: 0.875rem;    /* 14px — brand, small titles */
-  --fs-xl: 0.9375rem;   /* 15px — confirm titles (h4) */
-  --fs-2xl: 1.0625rem;  /* 17px — top bar / modal titles */
-  --fs-3xl: 1.25rem;    /* 20px — drawer titles, amounts (h2) */
-  --fs-4xl: 1.375rem;   /* 22px — KPI values */
-  --fs-5xl: 1.5625rem;  /* 25px — page titles (h1) */
+  --fs-3xs: 0.625rem; /* 10px — micro captions */
+  --fs-2xs: 0.6875rem; /* 11px — meta text, badges, table headers */
+  --fs-xs: 0.75rem; /* 12px — table/list/drawer body */
+  --fs-sm: 0.8125rem; /* 13px — emphasized list text */
+  --fs-md: 0.875rem; /* 14px — buttons, page subtitles */
+  --fs-base: 0.9375rem; /* 15px — nav items, card headings (h3) */
+  --fs-lg: 1rem; /* 16px — brand, small titles */
+  --fs-xl: 1.0625rem; /* 17px — confirm titles (h4) */
+  --fs-2xl: 1.1875rem; /* 19px — top bar / modal titles */
+  --fs-3xl: 1.375rem; /* 22px — drawer titles, amounts (h2) */
+  --fs-4xl: 1.5rem; /* 24px — KPI values */
+  --fs-5xl: 1.75rem; /* 28px — page titles (h1) */
   --fs-input: var(--fs-xs); /* form controls (16px on phones: no iOS zoom) */
 
   /* ── Shape ───────────────────────────────────────────────────────────────── */
@@ -52,6 +52,18 @@ html { font-size: clamp(16px, 12px + 0.3125vw, 20px); }
   --r-lg: 0.75rem;   /* 12px */
   --r-xl: 1rem;      /* 16px */
 
+  /* ── Third-party brand colours (same in light and dark) ───────────────── */
+  --brand-netflix: #e50914;
+  --brand-spotify: #1db954;
+  --brand-youtube: #ff0000;
+  --brand-google: #4285f4;
+  --brand-google-red: #ea4335;
+  --brand-google-yellow: #fbbc05;
+  --brand-google-green: #34a853;
+  --brand-microsoft: #0f6cbd;
+  --brand-amazon: #ff9900;
+  --brand-amazon-foreground: #111111;
+  --brand-cult: #0e0e0e;
   /* ── Layering (use as z-(--z-modal)) ─────────────────────────────────────── */
   --z-topbar: 15;
   --z-sidebar: 20;
@@ -82,7 +94,7 @@ html { font-size: clamp(16px, 12px + 0.3125vw, 20px); }
   --popover-foreground: #18202f;
   --muted: #fafbfc;               /* subtle panels, table headers, hover rows */
   --muted-foreground: #667085;    /* secondary text */
-  --subtle-foreground: #98a2b3;   /* tertiary text, captions, icons */
+  --subtle-foreground: #6b7686;   /* tertiary text, captions, icons (4.7:1 on white) */
   --border: #e7e9ef;
   --border-strong: #d8dce5;
   --input: #e7e9ef;
@@ -117,6 +129,8 @@ html { font-size: clamp(16px, 12px + 0.3125vw, 20px); }
   --chart-amber: #dda849;
   --chart-rose: #d66b7f;
   --chart-slate: #9aa3b2;
+  --chart-violet: #8f7fdc;
+  --chart-cyan: #4fb0c2;
   --chart-muted: #c7ccd4;
 
   --overlay: rgb(20 25 38 / 0.38);
@@ -136,7 +150,7 @@ html { font-size: clamp(16px, 12px + 0.3125vw, 20px); }
   --popover-foreground: #e8ebf1;
   --muted: #1a202b;
   --muted-foreground: #a6afbf;
-  --subtle-foreground: #737e92;
+  --subtle-foreground: #8c97aa;
   --border: #252c39;
   --border-strong: #333c4c;
   --input: #2a3240;
@@ -170,6 +184,8 @@ html { font-size: clamp(16px, 12px + 0.3125vw, 20px); }
   --chart-amber: #e6b65e;
   --chart-rose: #e98598;
   --chart-slate: #8792a6;
+  --chart-violet: #a99cf0;
+  --chart-cyan: #6cc4d4;
   --chart-muted: #3a4354;
 
   --overlay: rgb(0 0 0 / 0.55);
@@ -193,18 +209,18 @@ html { font-size: clamp(16px, 12px + 0.3125vw, 20px); }
 /* ── Phones (< 680px): larger readable type, 16px inputs, tighter layout ─── */
 @media (width < 42.5rem) {
   :root {
-    --fs-3xs: 0.6875rem;  /* 11px */
-    --fs-2xs: 0.75rem;    /* 12px */
-    --fs-xs: 0.8125rem;   /* 13px */
-    --fs-sm: 0.8125rem;   /* 13px */
-    --fs-md: 0.875rem;    /* 14px */
-    --fs-base: 0.9375rem; /* 15px */
-    --fs-lg: 1rem;        /* 16px */
-    --fs-xl: 1.0625rem;   /* 17px */
-    --fs-2xl: 1.125rem;   /* 18px */
-    --fs-3xl: 1.25rem;    /* 20px */
-    --fs-4xl: 1.375rem;   /* 22px */
-    --fs-5xl: 1.5rem;     /* 24px */
+    --fs-3xs: 0.75rem;  /* 12px */
+    --fs-2xs: 0.8125rem;  /* 13px */
+    --fs-xs: 0.875rem;  /* 14px */
+    --fs-sm: 0.875rem;  /* 14px */
+    --fs-md: 0.9375rem;  /* 15px */
+    --fs-base: 1rem;  /* 16px */
+    --fs-lg: 1.0625rem;  /* 17px */
+    --fs-xl: 1.125rem;  /* 18px */
+    --fs-2xl: 1.1875rem;  /* 19px */
+    --fs-3xl: 1.375rem;  /* 22px */
+    --fs-4xl: 1.5rem;  /* 24px */
+    --fs-5xl: 1.625rem;  /* 26px */
     --fs-input: 1rem;     /* 16px */
     --topbar-height: 3.75rem;
     --page-gap: 0.75rem;

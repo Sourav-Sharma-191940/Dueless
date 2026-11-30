@@ -1,10 +1,5 @@
-import { ComingSoon } from "@/shared/layout/ComingSoon";
+import { BillsPage } from "@/features/bills";
 
 export default function Bills() {
-  return (
-    <ComingSoon
-      title="Bills & Payments"
-      description="Keep bills, due dates, and payment status in one place. Coming soon."
-    />
-  );
+  return <BillsPage />;
 }

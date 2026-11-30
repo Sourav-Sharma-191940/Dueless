@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, IconTile, SectionHeader } from "@/shared/ui/primitives";
 import { CardHeader, PageHeader, PeriodRow } from "@/shared/ui/PageHeader";
-import { EmptyState, PageStack, SearchInput, TableFooter } from "@/shared/ui/layout";
+import { EmptyState, PageStack, SearchInput, TableFooter, Toolbar, ToolbarFilters } from "@/shared/ui/layout";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { CellMain, DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
 import { cn } from "@/shared/lib/utils";
@@ -230,22 +230,19 @@ export function ExpensesPage() {
           title="Transactions"
           subtitle="View and manage your income and expenses."
         />
-        <div className="flex flex-col gap-3 px-3 pb-3 sm:px-4 lg:flex-row lg:items-center lg:justify-between">
+        <Toolbar>
           <SearchInput
             value={query}
             onChange={setQuery}
             placeholder="Search transactions..."
             className="lg:w-67.5 lg:shrink-0"
           />
-          <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap lg:justify-end">
-            <button
-              type="button"
-              className="inline-flex h-8.5 min-w-29 items-center justify-between gap-1.5 rounded-sm border border-border bg-card px-2.5 text-2xs font-semibold text-muted-foreground transition hover:border-border-strong hover:text-foreground"
-            >
+          <ToolbarFilters>
+            <Button variant="secondary" className="min-w-29 justify-between text-2xs">
               <CalendarDays size="0.875rem" />
               Date range
               <ChevronDown size="0.875rem" />
-            </button>
+            </Button>
             <Select value={category} onChange={setCategory} label="Filter by category">
               <option>All categories</option>
               {[...new Set(transactions.map((item) => item.category))].map((item) => (
@@ -268,8 +265,8 @@ export function ExpensesPage() {
               <option>Oldest first</option>
               <option>Amount: high to low</option>
             </Select>
-          </div>
-        </div>
+          </ToolbarFilters>
+        </Toolbar>
 
         {loading ? (
           <div

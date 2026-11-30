@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, IconTile } from "@/shared/ui/primitives";
 import { CardHeader, PageHeader, PeriodRow } from "@/shared/ui/PageHeader";
-import { EmptyState, PageStack, SearchInput } from "@/shared/ui/layout";
+import { EmptyState, PageStack, SearchInput, Toolbar, ToolbarFilters } from "@/shared/ui/layout";
 import { Select } from "@/shared/ui/Select";
 import { StatCard, StatGrid } from "@/shared/ui/StatCard";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
@@ -145,9 +145,9 @@ export function LoansPage() {
             </Button>
           }
         />
-        <div className="flex flex-col gap-3 px-3 pb-2.75 sm:px-4 sm:pb-3.25 lg:flex-row lg:items-center lg:justify-between">
+        <Toolbar>
           <SearchInput value={query} onChange={setQuery} placeholder="Search loans..." className="lg:w-67.5" />
-          <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap lg:justify-end">
+          <ToolbarFilters>
             <Select value={type} onChange={setType} label="Filter by loan type">
               <option>All loan types</option>
               {loanTypes.map((item) => (
@@ -169,8 +169,8 @@ export function LoansPage() {
               <option>Outstanding balance</option>
               <option>Recently updated</option>
             </Select>
-          </div>
-        </div>
+          </ToolbarFilters>
+        </Toolbar>
 
         {visible.length === 0 ? (
           loans.length === 0 ? (

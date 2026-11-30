@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sparkles } from "lucide-react";
+import { LogOut, Sparkles } from "lucide-react";
+import { Button } from "@/shared/ui/primitives";
+import { useSignOut } from "@/shared/auth/useSignOut";
 import { cn } from "@/shared/lib/utils";
-import { currentUser, navItems, settingsNav, type NavItem } from "@/shared/config/nav";
+import { navItems, settingsNav, type NavItem } from "@/shared/config/nav";
+import { initialsOf, useCurrentUser } from "@/shared/auth/session";
 
 /*
  * Navigation shared by the desktop sidebar and the phone menu sheet.
@@ -87,6 +90,8 @@ export function Avatar({ initials, className }: { initials: string; className?: 
 
 export function NavContent({ collapsible = false, onNavigate }: { collapsible?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const user = useCurrentUser();
+  const signOut = useSignOut();
   return (
     <>
       <Brand collapsible={collapsible} />
@@ -115,11 +120,21 @@ export function NavContent({ collapsible = false, onNavigate }: { collapsible?: 
             collapsible && "max-md:justify-center max-md:px-0",
           )}
         >
-          <Avatar initials={currentUser.initials} />
+          <Avatar initials={initialsOf(user.name)} />
           <span className={cn("flex min-w-0 flex-1 flex-col gap-0.5", collapsible && "max-md:hidden")}>
-            <strong className="text-md font-semibold text-foreground">{currentUser.name}</strong>
-            <small className="truncate text-xs text-subtle-foreground">{currentUser.email}</small>
+            <strong className="truncate text-md font-semibold text-foreground">{user.name}</strong>
+            <small className="truncate text-xs text-subtle-foreground">{user.email || user.phone}</small>
           </span>
+          {/* Hidden only in the icon-only tablet sidebar, where the top-bar menu has Sign out. */}
+          <Button
+            variant="iconGhost"
+            ariaLabel="Sign out"
+            title="Sign out"
+            onClick={() => void signOut()}
+            className={cn("hover:text-destructive", collapsible && "max-md:hidden")}
+          >
+            <LogOut size="1.0625rem" />
+          </Button>
         </div>
       </div>
     </>

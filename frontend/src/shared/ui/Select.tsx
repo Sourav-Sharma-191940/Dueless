@@ -26,7 +26,7 @@ export function Select({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-label={label}
-        className="h-full w-full min-w-29 cursor-pointer appearance-none rounded-sm border border-border bg-card pr-7.25 pl-2.5 text-2xs font-semibold text-inherit outline-none transition focus:border-primary-accent focus:ring-3 focus:ring-ring"
+        className="h-full w-full min-w-29 cursor-pointer appearance-none rounded-sm border border-border bg-card pr-7.25 pl-2.5 text-xs font-semibold text-inherit outline-none transition focus:border-primary-accent focus:ring-3 focus:ring-ring"
       >
         {children}
       </select>

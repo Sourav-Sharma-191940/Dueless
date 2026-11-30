@@ -9,6 +9,9 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
  */
 export const isBackendConfigured = BASE_URL.length > 0;
 
+/** Absolute URL for a backend path, for full-page navigations such as OAuth redirects. */
+export const apiUrl = (path: string) => `${BASE_URL}${path}`;
+
 export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;

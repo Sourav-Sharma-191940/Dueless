@@ -2,8 +2,10 @@
 
 import type { ReactNode } from "react";
 import { Grid2X2, List, Search, type LucideIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 import { cn } from "@/shared/lib/utils";
-import { IconTile } from "./primitives";
+import { cva, type VariantProps } from "class-variance-authority";
+import { Button, IconTile } from "./primitives";
 
 /**
  * Root container for every feature page: one column that may shrink below its
@@ -100,7 +102,52 @@ export function SearchInput({
   );
 }
 
+export interface SegmentOption<T extends string> {
+  value: T;
+  icon: LucideIcon;
+  /** Accessible name for the icon-only segment. */
+  label: string;
+}
+
+/** Icon-only segmented switch (list/grid, list/calendar, ...). */
+export function IconToggle<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: readonly SegmentOption<T>[];
+  label: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex h-8.5 rounded-sm border border-border bg-muted p-0.75">
+      {options.map(({ value: option, icon: Icon, label: text }) => (
+        <button
+          key={option}
+          type="button"
+          aria-label={text}
+          aria-pressed={value === option}
+          onClick={() => onChange(option)}
+          className={cn(
+            "grid w-7.25 place-items-center rounded-xs text-subtle-foreground transition",
+            value === option && "bg-card text-primary shadow-card",
+          )}
+        >
+          <Icon size="0.875rem" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export type ViewMode = "list" | "grid";
+
+const viewOptions: SegmentOption<ViewMode>[] = [
+  { value: "list", icon: List, label: "List view" },
+  { value: "grid", icon: Grid2X2, label: "Grid view" },
+];
 
 /** List / grid view switch. */
 export function ViewToggle({
@@ -112,28 +159,113 @@ export function ViewToggle({
   onChange: (value: ViewMode) => void;
   label?: string;
 }) {
-  const options: { mode: ViewMode; icon: LucideIcon; text: string }[] = [
-    { mode: "list", icon: List, text: "List view" },
-    { mode: "grid", icon: Grid2X2, text: "Grid view" },
-  ];
+  return <IconToggle value={value} onChange={onChange} options={viewOptions} label={label} />;
+}
+
+/** Labelled two-or-more way switch inside a form (e.g. Expense / Income). */
+export function SegmentedControl<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+  className,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: readonly { value: T; icon?: LucideIcon; label?: string }[];
+  label: string;
+  className?: string;
+}) {
   return (
-    <div role="group" aria-label={label} className="flex h-8.5 rounded-sm border border-border bg-muted p-0.75">
-      {options.map(({ mode, icon: Icon, text }) => (
+    <div
+      role="group"
+      aria-label={label}
+      className={cn("grid auto-cols-fr grid-flow-col gap-1 rounded-md bg-secondary p-1", className)}
+    >
+      {options.map(({ value: option, icon: Icon, label: text }) => (
         <button
-          key={mode}
+          key={option}
           type="button"
-          aria-label={text}
-          aria-pressed={value === mode}
-          onClick={() => onChange(mode)}
+          aria-pressed={value === option}
+          onClick={() => onChange(option)}
           className={cn(
-            "grid w-7.25 place-items-center rounded-xs text-subtle-foreground transition",
-            value === mode && "bg-card text-primary shadow-card",
+            "flex h-8.5 items-center justify-center gap-1.5 rounded-sm text-xs font-semibold text-muted-foreground transition",
+            value === option && "bg-card text-primary-strong shadow-card",
           )}
         >
-          <Icon size="0.875rem" />
+          {Icon && <Icon size="0.9375rem" />}
+          {text ?? option}
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * Clickable card/row surface rendered as a real <button> (keyboard and screen
+ * reader friendly). `surface="muted"` is the tinted variant used in side panels.
+ */
+export const cardButtonVariants = cva(
+  "min-w-0 cursor-pointer rounded-md border border-border text-left transition duration-150 hover:border-primary-muted focus-visible:border-primary-accent focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
+  {
+    variants: {
+      surface: {
+        card: "bg-card hover:-translate-y-px hover:shadow-raised",
+        muted: "bg-muted hover:bg-card",
+        accent: "bg-card hover:bg-primary-soft",
+      },
+    },
+    defaultVariants: { surface: "card" },
+  },
+);
+
+export function CardButton({
+  surface,
+  className,
+  type = "button",
+  ...props
+}: ComponentProps<"button"> & VariantProps<typeof cardButtonVariants>) {
+  return <button type={type} className={cn(cardButtonVariants({ surface }), className)} {...props} />;
+}
+
+/** Toolbar row inside a list card: search on the left, filters on the right (stacked on phones). */
+export function Toolbar({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-3 px-3 pb-3 sm:px-4 lg:flex-row lg:items-center lg:justify-between",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Filter controls inside <Toolbar>: two columns on phones, a wrapping row from tablets. */
+export function ToolbarFilters({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center lg:justify-end", className)}>
+      {children}
+    </div>
+  );
+}
+
+/** Label above a value, e.g. "Billing  ₹499 / month". */
+export function Metric({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span className={cn("flex min-w-0 flex-col gap-0.75", className)}>
+      <small className="text-3xs text-subtle-foreground">{label}</small>
+      <strong className="text-xs font-bold text-foreground">{value}</strong>
+    </span>
   );
 }
 
@@ -182,7 +314,7 @@ export function FilterChips<T extends string>({
           aria-pressed={value === option}
           onClick={() => onChange(option)}
           className={cn(
-            "h-7 shrink-0 rounded-sm px-2.25 text-3xs font-semibold whitespace-nowrap text-muted-foreground transition hover:text-foreground",
+            "h-8 shrink-0 rounded-sm px-2.75 text-xs font-semibold whitespace-nowrap text-muted-foreground transition hover:text-foreground",
             value === option && "bg-primary-soft text-primary-strong hover:text-primary-strong",
           )}
         >
@@ -194,22 +326,43 @@ export function FilterChips<T extends string>({
 }
 
 /** "Showing x of y" row with pager, at the bottom of a list card. */
-export function TableFooter({ shown, total, noun }: { shown: number; total: number; noun: string }) {
+export function TableFooter({
+  shown,
+  total,
+  noun,
+  compact = false,
+}: {
+  shown: number;
+  total: number;
+  noun: string;
+  /** Tighter row for use inside modals. */
+  compact?: boolean;
+}) {
   return (
-    <div className="flex min-h-11.25 items-center justify-between border-t border-border px-4 text-2xs text-subtle-foreground">
+    <div
+      className={cn(
+        "flex items-center justify-between border-t border-border text-subtle-foreground",
+        compact ? "min-h-10.75 px-3 text-3xs" : "min-h-11.25 px-4 text-2xs",
+      )}
+    >
       <span>
         Showing {shown} of {total} {noun}
       </span>
       <div className="flex items-center gap-2">
-        <button type="button" disabled className="disabled:opacity-60">
+        <Button variant="text" disabled>
           Previous
-        </button>
-        <span className="grid size-6 place-items-center rounded-xs bg-primary-soft font-semibold text-primary-strong">
+        </Button>
+        <span
+          className={cn(
+            "grid place-items-center rounded-xs bg-primary-soft font-semibold text-primary-strong",
+            compact ? "size-5.75" : "size-6",
+          )}
+        >
           1
         </span>
-        <button type="button" disabled className="disabled:opacity-60">
+        <Button variant="text" disabled>
           Next
-        </button>
+        </Button>
       </div>
     </div>
   );

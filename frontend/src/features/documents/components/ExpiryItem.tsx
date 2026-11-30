@@ -1,5 +1,6 @@
 import { ChevronDown, ShieldCheck } from "lucide-react";
 import { Badge, IconTile, type Tone } from "@/shared/ui/primitives";
+import { CardButton } from "@/shared/ui/layout";
 
 /** Clickable row in the "Expiring documents" panel. */
 export function ExpiryItem({
@@ -16,10 +17,10 @@ export function ExpiryItem({
   onOpen: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <CardButton
+      surface="muted"
       onClick={onOpen}
-      className="grid min-h-14.25 min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md border border-border bg-muted px-2.5 py-2 text-left text-subtle-foreground transition hover:border-border-strong hover:bg-card focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+      className="grid min-h-14.25 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 px-2.5 py-2 text-subtle-foreground sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
     >
       <IconTile tone={tone} size="sm" className="size-8.5">
         <ShieldCheck size="1.125rem" />
@@ -32,6 +33,6 @@ export function ExpiryItem({
         {badge}
       </Badge>
       <ChevronDown size="1rem" />
-    </button>
+    </CardButton>
   );
 }

@@ -14,7 +14,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "h-9.5 px-3.5 bg-primary text-primary-foreground shadow-card hover:-translate-y-px hover:bg-primary-hover",
+          "h-9.5 px-3.5 bg-primary text-primary-foreground shadow-card hover:-translate-y-px hover:bg-primary-hover disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none",
         secondary:
           "h-8.5 px-2.5 border border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground",
         ghost: "h-7.5 px-0 bg-transparent text-primary hover:text-primary-strong",
@@ -25,6 +25,10 @@ export const buttonVariants = cva(
         /** Borderless icon button for rows and dense UI. */
         iconGhost:
           "size-7.5 rounded-sm text-subtle-foreground hover:bg-secondary hover:text-foreground max-sm:size-10",
+        /** Small muted text button, e.g. "Previous" / "Next" in a pager. */
+        text: "h-auto p-0 bg-transparent text-2xs font-normal text-subtle-foreground hover:text-foreground",
+        /** Unstyled text-link button, e.g. a card title that doubles as the keyboard target. */
+        bare: "h-auto justify-start p-0 bg-transparent text-left outline-none focus-visible:underline",
       },
       size: {
         default: "",

@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Bell, Clock3, FileText, Plus, Search } from "lucide-react";
-import { currentUser, navItems, settingsNav } from "@/shared/config/nav";
+import { Bell, Clock3, FileText, LogOut, Plus, Search, Settings } from "lucide-react";
+import { navItems, settingsNav } from "@/shared/config/nav";
+import { initialsOf, useCurrentUser } from "@/shared/auth/session";
+import { useSignOut } from "@/shared/auth/useSignOut";
 import { Badge, Button, IconTile } from "@/shared/ui/primitives";
 import { ThemeToggle } from "@/shared/theme/ThemeToggle";
 import { Avatar } from "./Nav";
@@ -26,6 +29,8 @@ const notifications = [
 
 export function Topbar() {
   const title = usePageTitle(usePathname());
+  const user = useCurrentUser();
+  const signOut = useSignOut();
   const [query, setQuery] = useState("");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 
@@ -91,7 +96,44 @@ export function Topbar() {
             <Plus size="1.0625rem" />
             <span className="max-sm:sr-only">Quick add</span>
           </Button>
-          <Avatar initials={currentUser.initials} className="hidden sm:grid" />
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger
+              aria-label="Account menu"
+              className="hidden rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring sm:block"
+            >
+              <Avatar initials={initialsOf(user.name)} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={8}
+                collisionPadding={8}
+                className="z-(--z-dropdown) w-60 rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-menu data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+              >
+                <div className="flex flex-col gap-0.5 px-2.5 py-2">
+                  <strong className="truncate text-sm">{user.name}</strong>
+                  <small className="truncate text-xs text-subtle-foreground">{user.email}</small>
+                </div>
+                <DropdownMenu.Separator className="my-1 h-px bg-border" />
+                <DropdownMenu.Item asChild>
+                  <Link
+                    href={settingsNav.href}
+                    className="flex h-8.5 cursor-pointer items-center gap-2 rounded-xs px-2.5 text-xs text-muted-foreground outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                  >
+                    <Settings size="0.9375rem" />
+                    Settings
+                  </Link>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onSelect={() => void signOut()}
+                  className="flex h-8.5 cursor-pointer items-center gap-2 rounded-xs px-2.5 text-xs text-destructive outline-none data-highlighted:bg-accent"
+                >
+                  <LogOut size="0.9375rem" />
+                  Sign out
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         </div>
       </header>
       {quickAddOpen && <QuickAddModal onClose={() => setQuickAddOpen(false)} />}

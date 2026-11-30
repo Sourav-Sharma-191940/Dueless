@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Zorvo frontend
 
-## Getting Started
+Next.js (App Router) + Tailwind CSS v4. The UI runs on built-in sample data until a backend is configured.
 
-First, run the development server:
+## Run
 
 ```bash
+npm install
+cp .env.example .env.local   # optional; leave NEXT_PUBLIC_API_BASE_URL empty for sample data
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Script | Purpose |
+| --- | --- |
+| `npm run lint` | ESLint, including the module-boundary rules |
+| `npm run typecheck` | TypeScript check |
+| `npm run check:theme` | Fails if the browser theme colours drift from `theme.css` |
+| `npm run format` | Prettier (with Tailwind class sorting) |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Structure
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+src/
+  app/        Routes only. Each page renders one feature; globals.css wires theme into Tailwind
+  features/   dashboard, expenses, loans, subscriptions, documents, bills, reminders, analytics
+              Each: <Name>Page.tsx, components/, data.ts (sample data + types), api.ts, hooks.ts, index.ts
+  shared/     ui/ (design-system components), layout/, lib/ (api client, format, chart), theme/, config/
+  styles/     theme.css: the single source of truth for colours, type scale, radii, shadows
+```
 
-## Learn More
+## Styling rules
 
-To learn more about Next.js, take a look at the following resources:
+- **Tokens live in `src/styles/theme.css`.** Tailwind's default palette, sizes, radii and breakpoints are disabled in `globals.css`, so every class resolves to a token.
+- **No literal colours in components.** Use `bg-primary`, `text-muted-foreground`, etc. Chart colours come from `shared/lib/chart`; third-party brand colours are `--brand-*` tokens.
+- **Use the shared components** (`Button`, `Card`, `CardButton`, `Badge`, `DataTable`, `FormModal`, `DetailsDrawer`, `Toolbar`, ...) instead of raw `<button>`/`<input>` plus long class strings. Add a variant to the shared component when a pattern repeats.
+- **Inline `style` only for values computed from data** (chart heights, progress widths, conic gradients).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Data layer
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Each feature's `api.ts` is the only place that knows where data comes from. With `NEXT_PUBLIC_API_BASE_URL` unset it returns sample data from `data.ts`; once set, it calls the backend and the UI is unchanged. Fixture writes are held in the React Query cache and are not persisted across reloads.
 
-## Deploy on Vercel
+## Module boundaries (ESLint)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`app/` may import `shared/` and a feature's `index.ts`. `features/` may import `shared/` only, never another feature. `shared/` never imports features.

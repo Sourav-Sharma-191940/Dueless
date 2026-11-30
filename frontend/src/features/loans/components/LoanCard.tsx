@@ -25,16 +25,16 @@ export function LoanCard({
         </IconTile>
         <span className="flex min-w-0 flex-col gap-0.75">
           {/* The card is clickable; this button gives keyboard/screen-reader users the same action. */}
-          <button
-            type="button"
+          <Button
+            variant="bare"
             onClick={(event) => {
               event.stopPropagation();
               onOpen();
             }}
-            className="truncate text-left text-sm font-bold outline-none focus-visible:underline"
+            className="block truncate text-sm font-bold"
           >
             {loan.name}
-          </button>
+          </Button>
           <small className="text-2xs text-subtle-foreground">{loan.lender}</small>
         </span>
         <StatusBadge status={loan.status} />

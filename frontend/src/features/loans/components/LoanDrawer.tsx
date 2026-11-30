@@ -3,7 +3,7 @@
 import { ChevronRight, FileClock, Landmark, Pencil, ReceiptIndianRupee, Trash2 } from "lucide-react";
 import { Badge, Button, IconTile, Overline } from "@/shared/ui/primitives";
 import { DetailsDrawer } from "@/shared/ui/DetailsDrawer";
-import { InfoTile } from "@/shared/ui/layout";
+import { CardButton, InfoTile } from "@/shared/ui/layout";
 import { Progress } from "@/shared/ui/Progress";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { formatCurrency, type Loan } from "../data";
@@ -52,10 +52,10 @@ export function LoanDrawer({
             <InfoTile label="Principal repaid" value={formatCurrency(loan.original - loan.outstanding)} />
             <InfoTile label="Next payment" value={formatCurrency(loan.emi)} />
           </div>
-          <button
-            type="button"
+          <CardButton
+            surface="accent"
             onClick={onSchedule}
-            className="mt-2.5 grid min-h-14.5 w-full grid-cols-[auto_1fr_auto] items-center gap-2.25 rounded-md border border-border bg-card px-2.5 py-2 text-left text-subtle-foreground transition hover:border-primary-muted hover:bg-primary-soft"
+            className="mt-2.5 grid min-h-14.5 w-full grid-cols-[auto_1fr_auto] items-center gap-2.25 px-2.5 py-2 text-subtle-foreground"
           >
             <IconTile className="size-8">
               <FileClock size="1.0625rem" />
@@ -65,7 +65,7 @@ export function LoanDrawer({
               <small className="text-3xs">Installments, components, and payment status</small>
             </span>
             <ChevronRight size="1rem" />
-          </button>
+          </CardButton>
         </>
       }
       notes={loan.notes}
