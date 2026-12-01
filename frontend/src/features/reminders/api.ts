@@ -1,36 +1,24 @@
-import { isBackendConfigured, request } from "@/shared/lib/api/client";
-import { initialReminderStatus, reminderFixtures, type Reminder, type ReminderStatus } from "./data";
+import { request, requestAll } from "@/shared/lib/api/client";
+import type { CompleteResult, Reminder, ReminderInput, ReminderSummary } from "./types";
 
-/**
- * Reminders data access: the single seam between the UI and the data source.
- * Fixtures today; `/reminders` endpoints once NEXT_PUBLIC_API_BASE_URL is set.
- */
-export async function fetchReminders(): Promise<Reminder[]> {
-  if (isBackendConfigured) return request<Reminder[]>("/reminders");
-  return reminderFixtures;
-}
+/** Reminders data access: the single seam between the UI and the `/reminders` endpoints. */
 
-export type NewReminder = Omit<Reminder, "id" | "status">;
+/** A workspace has tens of reminders, so the page loads all of them and filters locally. */
+export const fetchReminders = () => requestAll<Reminder>("/reminders");
 
-export async function createReminder(input: NewReminder): Promise<Reminder> {
-  if (isBackendConfigured) return request<Reminder>("/reminders", { method: "POST", body: input });
-  return { ...input, id: Date.now(), status: initialReminderStatus(input.dueISO) };
-}
+export const fetchReminderSummary = () => request<ReminderSummary>("/reminders/summary");
 
-export async function updateReminder(reminder: Reminder): Promise<Reminder> {
-  if (isBackendConfigured) {
-    return request<Reminder>(`/reminders/${reminder.id}`, { method: "PATCH", body: reminder });
-  }
-  return reminder;
-}
+export const createReminder = (input: ReminderInput) =>
+  request<Reminder>("/reminders", { method: "POST", body: input });
 
-export async function setReminderStatus(reminder: Reminder, status: ReminderStatus): Promise<Reminder> {
-  if (isBackendConfigured) {
-    return request<Reminder>(`/reminders/${reminder.id}`, { method: "PATCH", body: { status } });
-  }
-  return { ...reminder, status };
-}
+export const updateReminder = (id: string, input: Partial<ReminderInput>) =>
+  request<Reminder>(`/reminders/${id}`, { method: "PATCH", body: input });
 
-export async function deleteReminder(id: number): Promise<void> {
-  if (isBackendConfigured) await request<null>(`/reminders/${id}`, { method: "DELETE" });
-}
+export const deleteReminder = (id: string) => request<null>(`/reminders/${id}`, { method: "DELETE" });
+
+/** `dueDate` is the occurrence being completed, so a repeated request cannot complete the next one. */
+export const completeReminder = (id: string, dueDate: string) =>
+  request<CompleteResult>(`/reminders/${id}/complete`, { method: "POST", body: { dueDate } });
+
+export const snoozeReminder = (id: string, days: number) =>
+  request<Reminder>(`/reminders/${id}/snooze`, { method: "POST", body: { days } });

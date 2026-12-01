@@ -1,6 +1,7 @@
 import { Button } from "@/shared/ui/primitives";
 import { cn } from "@/shared/lib/utils";
-import { formatCurrency, type Subscription } from "../data";
+import { formatCurrency, formatDate } from "@/shared/lib/format";
+import type { Subscription } from "../types";
 import { ServiceLogo } from "./ServiceLogo";
 
 /** One upcoming payment. `urgent` highlights renewals due soonest. */
@@ -30,7 +31,7 @@ export function RenewalCard({
         </small>
       </span>
       <span className="flex flex-col gap-0.75 max-sm:col-start-2 max-sm:row-start-2 sm:text-right">
-        <strong className="text-xs">{item.renewal.replace(" 2026", "")}</strong>
+        <strong className="text-xs">{formatDate(item.renewalDate)}</strong>
         <small className="text-3xs text-subtle-foreground">{dueLabel}</small>
       </span>
       <span className="flex flex-col items-end gap-0.75 max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1">

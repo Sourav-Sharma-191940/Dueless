@@ -325,19 +325,29 @@ export function FilterChips<T extends string>({
   );
 }
 
-/** "Showing x of y" row with pager, at the bottom of a list card. */
+/**
+ * "Showing x of y" row with a pager, at the bottom of a list card. Pass `page`, `totalPages` and
+ * `onPageChange` for a list the server pages; without them the pager is a static "page 1".
+ */
 export function TableFooter({
   shown,
   total,
   noun,
   compact = false,
+  page = 1,
+  totalPages = 1,
+  onPageChange,
 }: {
   shown: number;
   total: number;
   noun: string;
   /** Tighter row for use inside modals. */
   compact?: boolean;
+  page?: number;
+  totalPages?: number;
+  onPageChange?: (page: number) => void;
 }) {
+  const go = (next: number) => onPageChange?.(Math.min(Math.max(next, 1), totalPages));
   return (
     <div
       className={cn(
@@ -349,18 +359,19 @@ export function TableFooter({
         Showing {shown} of {total} {noun}
       </span>
       <div className="flex items-center gap-2">
-        <Button variant="text" disabled>
+        <Button variant="text" disabled={!onPageChange || page <= 1} onClick={() => go(page - 1)}>
           Previous
         </Button>
         <span
+          aria-label={`Page ${page} of ${totalPages}`}
           className={cn(
-            "grid place-items-center rounded-xs bg-primary-soft font-semibold text-primary-strong",
-            compact ? "size-5.75" : "size-6",
+            "grid place-items-center rounded-xs bg-primary-soft px-1.5 font-semibold text-primary-strong",
+            compact ? "h-5.75 min-w-5.75" : "h-6 min-w-6",
           )}
         >
-          1
+          {page}
         </span>
-        <Button variant="text" disabled>
+        <Button variant="text" disabled={!onPageChange || page >= totalPages} onClick={() => go(page + 1)}>
           Next
         </Button>
       </div>

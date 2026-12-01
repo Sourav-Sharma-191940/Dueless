@@ -14,11 +14,12 @@ export function SavingsOverview({
   income: number;
   /** Savings rate, % of income. */
   rate: number;
-  /** Target savings rate, % of income. */
-  target: number;
+  /** Target savings rate, % of income. Null when the user has not set one. */
+  target: number | null;
 }) {
-  const onTarget = rate >= target;
-  const gap = Math.abs(Math.round(savings - (income * target) / 100));
+  const hasTarget = target !== null;
+  const onTarget = hasTarget && rate >= target;
+  const gap = hasTarget ? Math.abs(Math.round(savings - (income * target) / 100)) : 0;
   return (
     <Card>
       <CardHeader title="Savings overview" subtitle="How your savings are trending." />
@@ -28,23 +29,32 @@ export function SavingsOverview({
             <strong className="text-4xl tracking-tight">{rate.toFixed(1)}%</strong>
             <span className="text-2xs text-subtle-foreground">Savings rate</span>
           </div>
-          <Badge tone={onTarget ? "emerald" : "amber"} shape="pill" className="gap-1">
-            {onTarget ? <TrendingUp size="0.6875rem" /> : <TrendingDown size="0.6875rem" />}
-            {onTarget ? "Healthy" : "Below target"}
-          </Badge>
+          {hasTarget && (
+            <Badge tone={onTarget ? "emerald" : "amber"} shape="pill" className="gap-1">
+              {onTarget ? <TrendingUp size="0.6875rem" /> : <TrendingDown size="0.6875rem" />}
+              {onTarget ? "Healthy" : "Below target"}
+            </Badge>
+          )}
         </div>
         <div>
           <div className="relative">
-            <Progress value={rate} color={onTarget ? "emerald" : "amber"} label="Savings rate" className="h-2" />
-            <i
-              aria-hidden
-              className="absolute -top-0.75 h-3.5 w-0.5 rounded-full bg-foreground"
-              style={{ left: `${target}%` }}
+            <Progress
+              value={rate}
+              color={!hasTarget ? "indigo" : onTarget ? "emerald" : "amber"}
+              label="Savings rate"
+              className="h-2"
             />
+            {hasTarget && (
+              <i
+                aria-hidden
+                className="absolute -top-0.75 h-3.5 w-0.5 rounded-full bg-foreground"
+                style={{ left: `${target}%` }}
+              />
+            )}
           </div>
           <div className="mt-1.5 flex justify-between text-3xs text-subtle-foreground">
             <span>0%</span>
-            <span>Target {target}%</span>
+            {hasTarget && <span>Target {target}%</span>}
             <span>100%</span>
           </div>
         </div>
@@ -53,7 +63,9 @@ export function SavingsOverview({
           <span className="flex flex-col gap-0.75">
             <strong className="text-xs">{formatCurrency(savings)} saved this period</strong>
             <small className="text-2xs text-subtle-foreground">
-              {formatCurrency(gap)} {onTarget ? "above" : "below"} your {target}% savings target.
+              {hasTarget
+                ? `${formatCurrency(gap)} ${onTarget ? "above" : "below"} your ${target}% savings target.`
+                : "Savings goals can be set once Settings is available."}
             </small>
           </span>
         </div>

@@ -1,57 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  completeReminder,
   createReminder,
   deleteReminder,
+  fetchReminderSummary,
   fetchReminders,
-  setReminderStatus,
+  snoozeReminder,
   updateReminder,
-  type NewReminder,
 } from "./api";
-import type { Reminder, ReminderStatus } from "./data";
+import type { ReminderInput } from "./types";
 
 export const reminderKeys = {
   all: ["reminders"] as const,
   list: () => [...reminderKeys.all, "list"] as const,
+  summary: () => [...reminderKeys.all, "summary"] as const,
 };
 
-export function useReminders() {
-  return useQuery({ queryKey: reminderKeys.list(), queryFn: fetchReminders });
-}
+export const useReminders = () => useQuery({ queryKey: reminderKeys.list(), queryFn: fetchReminders });
+export const useReminderSummary = () =>
+  useQuery({ queryKey: reminderKeys.summary(), queryFn: fetchReminderSummary });
 
-/** Run `change` over the cached list after a successful mutation. */
-function useListMutation<TInput, TResult>(
-  mutationFn: (input: TInput) => Promise<TResult>,
-  change: (list: Reminder[], result: TResult, input: TInput) => Reminder[],
-) {
+/** Any change can alter the list and the counts: refetch both. */
+function useRefreshAfter<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>, silent = false) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: (result, input) => {
-      queryClient.setQueryData<Reminder[]>(reminderKeys.list(), (current) =>
-        change(current ?? [], result, input),
-      );
-    },
+    meta: { silentError: silent },
+    // onSettled, not onSuccess: a refused request (409: already completed) means what is on screen is stale.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: reminderKeys.all }),
   });
 }
 
-const replace = (list: Reminder[], next: Reminder) =>
-  list.map((item) => (item.id === next.id ? next : item));
-
-export const useCreateReminder = () =>
-  useListMutation((input: NewReminder) => createReminder(input), (list, created) => [...list, created]);
-
+// Forms show server errors under their fields, so their mutations skip the global toast.
+export const useCreateReminder = (silent = false) =>
+  useRefreshAfter((input: ReminderInput) => createReminder(input), silent);
 export const useUpdateReminder = () =>
-  useListMutation(updateReminder, (list, saved) => replace(list, saved));
-
-export const useSetReminderStatus = () =>
-  useListMutation(
-    ({ reminder, status }: { reminder: Reminder; status: ReminderStatus }) =>
-      setReminderStatus(reminder, status),
-    (list, saved) => replace(list, saved),
-  );
-
-export const useDeleteReminder = () =>
-  useListMutation(
-    (id: number) => deleteReminder(id),
-    (list, _result, id) => list.filter((item) => item.id !== id),
-  );
+  useRefreshAfter(({ id, input }: { id: string; input: Partial<ReminderInput> }) => updateReminder(id, input), true);
+export const useDeleteReminder = () => useRefreshAfter((id: string) => deleteReminder(id));
+export const useCompleteReminder = () =>
+  useRefreshAfter(({ id, dueDate }: { id: string; dueDate: string }) => completeReminder(id, dueDate));
+export const useSnoozeReminder = () =>
+  useRefreshAfter(({ id, days }: { id: string; days: number }) => snoozeReminder(id, days));

@@ -2,7 +2,8 @@ import { CalendarClock, Landmark } from "lucide-react";
 import { Button, IconTile, Overline } from "@/shared/ui/primitives";
 import { Progress } from "@/shared/ui/Progress";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
-import { formatCurrency, type Loan } from "../data";
+import { formatCurrency, formatDate } from "@/shared/lib/format";
+import type { Loan } from "../types";
 
 /** Portfolio card for one loan: balance, repayment progress, rate/EMI, next due date. */
 export function LoanCard({
@@ -35,15 +36,18 @@ export function LoanCard({
           >
             {loan.name}
           </Button>
-          <small className="text-2xs text-subtle-foreground">{loan.lender}</small>
+          <small className="text-2xs text-subtle-foreground">
+            {loan.lender}
+            {loan.loanNumber && ` · ${loan.loanNumber}`}
+          </small>
         </span>
         <StatusBadge status={loan.status} />
       </div>
 
       <div className="flex flex-col border-y border-border bg-muted p-3.25">
-        <Overline>Outstanding principal</Overline>
-        <strong className="mt-1.25 text-3xl leading-6 tracking-tight">{formatCurrency(loan.outstanding)}</strong>
-        <small className="mt-0.5 text-3xs text-subtle-foreground">of {formatCurrency(loan.original)}</small>
+        <Overline>Still to repay</Overline>
+        <strong className="mt-1.25 text-3xl leading-6 tracking-tight">{formatCurrency(loan.outstandingAmount)}</strong>
+        <small className="mt-0.5 text-3xs text-subtle-foreground">of {formatCurrency(loan.totalPayable)}</small>
       </div>
 
       <div className="flex items-center gap-2.25 px-3.25 pt-3 pb-1">
@@ -53,12 +57,16 @@ export function LoanCard({
 
       <div className="grid grid-cols-2 px-3.25 pt-2.25 pb-3">
         <span className="flex flex-col gap-1">
-          <small className="text-3xs text-subtle-foreground">Interest rate</small>
-          <strong className="text-xs font-bold">{loan.rate}% p.a.</strong>
+          <small className="text-3xs text-subtle-foreground">
+            {loan.interestRate === null ? "Total interest" : "Interest rate"}
+          </small>
+          <strong className="text-xs font-bold">
+            {loan.interestRate === null ? formatCurrency(loan.totalInterest) : `${loan.interestRate}% p.a.`}
+          </strong>
         </span>
         <span className="flex flex-col gap-1 border-l border-border pl-3">
           <small className="text-3xs text-subtle-foreground">Monthly EMI</small>
-          <strong className="text-xs font-bold">{formatCurrency(loan.emi)}</strong>
+          <strong className="text-xs font-bold">{formatCurrency(loan.emiAmount)}</strong>
         </span>
       </div>
 
@@ -67,7 +75,7 @@ export function LoanCard({
           <CalendarClock size="0.9375rem" />
           <span className="flex flex-col gap-0.5">
             <small className="text-3xs text-subtle-foreground">Next EMI due</small>
-            <strong className="text-2xs text-foreground">{loan.due}</strong>
+            <strong className="text-2xs text-foreground">{loan.nextDueDate ? formatDate(loan.nextDueDate) : "Fully repaid"}</strong>
           </span>
         </span>
         <Button

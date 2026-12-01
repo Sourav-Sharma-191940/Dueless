@@ -8,7 +8,7 @@ import { DialogFooter } from "@/shared/ui/dialog";
 import { CheckTile, Field, FormGrid, Input } from "@/shared/ui/form";
 import { exportCsv } from "@/shared/lib/export-csv";
 import { formatDate } from "@/shared/lib/format";
-import type { AnalyticsReport } from "../data";
+import type { AnalyticsReport } from "../types";
 
 export const reportSections = [
   "Income",
@@ -65,7 +65,7 @@ function buildRows(report: AnalyticsReport, sections: Section[]): (string | numb
     add(
       "Recent activity",
       ["Description", "Category", "Date", "Type", "Amount"],
-      report.activity.map((item) => [item.description, item.category, formatDate(item.dateISO), item.type, item.amount]),
+      report.activity.map((item) => [item.description, item.category, formatDate(item.date), item.type, item.amount]),
     );
   }
   return rows;

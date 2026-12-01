@@ -5,8 +5,9 @@ import { CalendarCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, Card } from "@/shared/ui/primitives";
 import { CardButton, EmptyState } from "@/shared/ui/layout";
 import { cn } from "@/shared/lib/utils";
-import { formatDate } from "@/shared/lib/format";
-import { REMINDERS_TODAY, formatTime, type Priority, type Reminder } from "../data";
+import { formatDate, todayISO } from "@/shared/lib/format";
+import { formatTime } from "../constants";
+import type { Priority, Reminder } from "../types";
 import { priorityTone } from "./ReminderIcon";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -65,10 +66,11 @@ export function ReminderCalendar({
   onSelect: (date: string) => void;
   onOpen: (reminder: Reminder) => void;
 }) {
+  const today = todayISO();
   const cells = useMemo(() => monthGrid(month), [month]);
   const byDate = useMemo(() => {
     const map = new Map<string, Reminder[]>();
-    for (const reminder of reminders) map.set(reminder.dueISO, [...(map.get(reminder.dueISO) ?? []), reminder]);
+    for (const reminder of reminders) map.set(reminder.dueDate, [...(map.get(reminder.dueDate) ?? []), reminder]);
     return map;
   }, [reminders]);
   const agenda = selectedDate ? (byDate.get(selectedDate) ?? []) : [];
@@ -88,8 +90,8 @@ export function ReminderCalendar({
             <Button
               variant="secondary"
               onClick={() => {
-                onMonthChange(REMINDERS_TODAY.slice(0, 7));
-                onSelect(REMINDERS_TODAY);
+                onMonthChange(today.slice(0, 7));
+                onSelect(today);
               }}
             >
               Today
@@ -110,7 +112,7 @@ export function ReminderCalendar({
           {cells.map((date, index) => {
             if (!date) return <span key={`pad-${index}`} className="min-h-14 bg-muted sm:min-h-20" />;
             const items = byDate.get(date) ?? [];
-            const isToday = date === REMINDERS_TODAY;
+            const isToday = date === today;
             const isSelected = date === selectedDate;
             return (
               <button
@@ -166,7 +168,7 @@ export function ReminderCalendar({
                 <span className="flex min-w-0 flex-col gap-0.75">
                   <strong className="truncate text-xs">{item.title}</strong>
                   <small className="truncate text-2xs text-subtle-foreground">
-                    {formatTime(item.time)} · {item.related}
+                    {formatTime(item.dueTime)}{item.related && ` · ${item.related}`}
                   </small>
                 </span>
                 <ChevronRight size="0.9375rem" className="text-subtle-foreground" />

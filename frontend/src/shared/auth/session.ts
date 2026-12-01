@@ -1,113 +1,112 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useCallback } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { request } from "@/shared/lib/api/client";
+import { ApiError } from "@/shared/lib/api/types";
 
 /**
- * Client-side session store. It remembers who is signed in so the app chrome,
- * route guard and settings can read it.
- *
- * SAMPLE MODE: the user is kept in localStorage. This is not secure and exists
- * only so the UI works before the backend does. With a real backend the
- * session lives in an httpOnly cookie set by the server; only `writeSession`
- * callers (features/auth api) and this file need to change.
+ * The signed-in user. The server is the only source of truth: the session lives in an httpOnly
+ * cookie the browser cannot read, and this module asks `/auth/me` who it belongs to.
  */
+export interface SessionWorkspace {
+  id: string;
+  name: string;
+  kind: "personal" | "family";
+  role: "owner" | "admin" | "member" | "viewer";
+}
+
 export interface SessionUser {
   id: string;
   name: string;
   email: string;
   phone: string;
+  workspaces: SessionWorkspace[];
 }
 
 export type SessionState =
   | { status: "loading" }
   | { status: "anonymous" }
+  | { status: "error" }
   | { status: "authenticated"; user: SessionUser };
 
-const STORAGE_KEY = "pcc-session";
-const LOADING: SessionState = { status: "loading" };
-const ANONYMOUS: SessionState = { status: "anonymous" };
+export const sessionKey = ["session"] as const;
 
-const listeners = new Set<() => void>();
-let cachedRaw: string | null | undefined;
-let cachedState: SessionState = LOADING;
-
-function parse(raw: string | null): SessionState {
-  if (!raw) return ANONYMOUS;
+/** `null` when nobody is signed in. Any other failure (server down) is thrown, not hidden. */
+export async function fetchSession(): Promise<SessionUser | null> {
   try {
-    const user = JSON.parse(raw) as SessionUser;
-    return user?.id ? { status: "authenticated", user } : ANONYMOUS;
-  } catch {
-    return ANONYMOUS;
+    return await request<SessionUser>("/auth/me", { allowUnauthenticated: true });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "not_authenticated") return null;
+    throw error;
   }
 }
 
-function readRaw(): string | null {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
+export function useSession(): SessionState {
+  const query = useQuery({
+    queryKey: sessionKey,
+    queryFn: fetchSession,
+    staleTime: 5 * 60_000,
+    retry: false,
+    meta: { silentError: true },
+  });
+  if (query.isPending) return { status: "loading" };
+  if (query.isError) return { status: "error" };
+  return query.data ? { status: "authenticated", user: query.data } : { status: "anonymous" };
 }
 
-/** Stable snapshot: the same object is returned until the stored value changes. */
-function getSnapshot(): SessionState {
-  const raw = readRaw();
-  if (raw !== cachedRaw) {
-    cachedRaw = raw;
-    cachedState = parse(raw);
-  }
-  return cachedState;
+const EMPTY_USER: SessionUser = { id: "", name: "", email: "", phone: "", workspaces: [] };
+
+/** The signed-in user. Only meaningful inside pages guarded by <AuthGate>. */
+export function useCurrentUser(): SessionUser {
+  const session = useSession();
+  return session.status === "authenticated" ? session.user : EMPTY_USER;
 }
 
-function subscribe(callback: () => void): () => void {
-  listeners.add(callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    listeners.delete(callback);
-    window.removeEventListener("storage", callback);
-  };
+/** Drop every cached query except the session, so one person's data never shows for the next. */
+function forgetCachedData(queryClient: QueryClient) {
+  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] });
 }
 
+/* "I chose to leave" flag: the route guard then stays out of the way, because the code that
+   signed you out (or deleted your account) sends you where it wants you to go. */
 let leftOnPurpose = false;
 
-/** True once, right after the user chose to sign out or delete their account. The route guard then leaves navigation to the caller. */
 export function consumeLeftOnPurpose(): boolean {
   const value = leftOnPurpose;
   leftOnPurpose = false;
   return value;
 }
 
-const notify = () => listeners.forEach((listener) => listener());
+export function useSessionActions() {
+  const queryClient = useQueryClient();
 
-export function writeSession(user: SessionUser): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-  } catch {
-    // Storage unavailable (privacy mode): the session simply won't persist.
-  }
-  notify();
-}
+  /** A person just signed in or signed up. */
+  const signIn = useCallback(
+    (user: SessionUser) => {
+      forgetCachedData(queryClient);
+      queryClient.setQueryData(sessionKey, user);
+    },
+    [queryClient],
+  );
 
-/** `onPurpose`: the user chose to sign out, as opposed to the session expiring. */
-export function clearSession(onPurpose = false): void {
-  leftOnPurpose = onPurpose;
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Nothing to clear.
-  }
-  notify();
-}
+  /** The session ended. `onPurpose` = the user asked for it (sign out, delete account). */
+  const signOut = useCallback(
+    (onPurpose = false) => {
+      leftOnPurpose = onPurpose;
+      forgetCachedData(queryClient);
+      queryClient.setQueryData(sessionKey, null);
+    },
+    [queryClient],
+  );
 
-/** Current session. `loading` on the server and during the first client render. */
-export function useSession(): SessionState {
-  return useSyncExternalStore(subscribe, getSnapshot, () => LOADING);
-}
+  /** The profile changed; keep the rest of the session as it is. */
+  const updateUser = useCallback(
+    (user: SessionUser) => queryClient.setQueryData(sessionKey, user),
+    [queryClient],
+  );
 
-/** The signed-in user. Only call inside pages guarded by <AuthGate>. */
-export function useCurrentUser(): SessionUser {
-  const session = useSession();
-  return session.status === "authenticated" ? session.user : { id: "", name: "", email: "", phone: "" };
+  return { signIn, signOut, updateUser };
 }
 
 export function initialsOf(name: string): string {

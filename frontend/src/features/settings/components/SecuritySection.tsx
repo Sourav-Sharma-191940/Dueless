@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import { Laptop, Smartphone, Trash2 } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,7 +10,7 @@ import { Badge, Button, IconTile } from "@/shared/ui/primitives";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Field, FormGrid, PasswordInput } from "@/shared/ui/form";
 import { toast } from "@/shared/ui/toast";
-import { clearSession } from "@/shared/auth/session";
+import { useSessionActions } from "@/shared/auth/session";
 import { passwordSchema } from "@/shared/lib/validation";
 import { isBackendConfigured } from "@/shared/lib/api/client";
 import { useChangePassword, useDeleteAccount, useRevokeOtherSessions, useSessions } from "../hooks";
@@ -141,15 +140,14 @@ function Sessions() {
 
 function DeleteAccount() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const remove = useDeleteAccount();
+  const { signOut } = useSessionActions();
   const [confirming, setConfirming] = useState(false);
 
   const confirm = () =>
     remove.mutate(undefined, {
       onSuccess: () => {
-        clearSession(true);
-        queryClient.clear();
+        signOut(true);
         router.replace("/signup");
       },
       onSettled: () => setConfirming(false),

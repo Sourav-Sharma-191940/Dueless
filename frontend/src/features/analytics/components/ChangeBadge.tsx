@@ -5,7 +5,16 @@ import { Badge } from "@/shared/ui/primitives";
  * Percentage change versus the previous period. `lowerIsBetter` flips the
  * colour for costs: a rise in spending is shown as a warning, not a gain.
  */
-export function ChangeBadge({ value, lowerIsBetter = false }: { value: number; lowerIsBetter?: boolean }) {
+export function ChangeBadge({
+  value,
+  lowerIsBetter = false,
+  unit = "%",
+}: {
+  value: number;
+  lowerIsBetter?: boolean;
+  /** "%" for a relative change; " pts" for a difference between two percentages. */
+  unit?: string;
+}) {
   const up = value >= 0;
   const good = up !== lowerIsBetter;
   const Icon = up ? TrendingUp : TrendingDown;
@@ -14,7 +23,8 @@ export function ChangeBadge({ value, lowerIsBetter = false }: { value: number; l
       <Icon size="0.6875rem" aria-hidden />
       <span className="sr-only">{up ? "Up" : "Down"} </span>
       {up ? "+" : "−"}
-      {Math.abs(value)}%
+      {Math.abs(value)}
+      {unit}
     </Badge>
   );
 }

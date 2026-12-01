@@ -3,7 +3,7 @@ import { CardHeader } from "@/shared/ui/PageHeader";
 import { ColorDot, DonutRing } from "@/shared/ui/DonutChart";
 import { Progress } from "@/shared/ui/Progress";
 import { formatCurrency } from "@/shared/lib/format";
-import type { CategoryAmount } from "../data";
+import type { CategoryAmount } from "../types";
 import { withShare } from "../metrics";
 
 export function IncomeSources({ items, total }: { items: CategoryAmount[]; total: number }) {

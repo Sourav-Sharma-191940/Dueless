@@ -5,15 +5,20 @@ import { Badge, Button, IconTile } from "@/shared/ui/primitives";
 import { DetailsDrawer } from "@/shared/ui/DetailsDrawer";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { cn } from "@/shared/lib/utils";
-import { formatCurrency, type Transaction } from "../data";
+import { formatCurrency, formatDate } from "@/shared/lib/format";
+import type { Transaction } from "../types";
 
 export function TransactionDrawer({
   transaction,
   onClose,
+  onEdit,
+  onDuplicate,
   onDelete,
 }: {
   transaction: Transaction;
   onClose: () => void;
+  onEdit: () => void;
+  onDuplicate: () => void;
   onDelete: () => void;
 }) {
   const isIncome = transaction.type === "Income";
@@ -29,29 +34,25 @@ export function TransactionDrawer({
       badges={
         <>
           <Badge tone="slate">{transaction.category}</Badge>
-          <StatusBadge
-            status={transaction.type}
-            tone={isIncome ? "emerald" : "indigo"}
-            dot={false}
-          />
+          <StatusBadge status={transaction.type} tone={isIncome ? "emerald" : "indigo"} dot={false} />
         </>
       }
       detailsTitle="Transaction information"
       details={[
-        { label: "Merchant", value: transaction.merchant },
-        { label: "Date", value: transaction.date },
-        { label: "Payment method", value: transaction.payment },
+        { label: "Merchant", value: transaction.merchant || "Not added" },
+        { label: "Date", value: formatDate(transaction.date) },
+        { label: "Payment method", value: transaction.paymentMethod || "Not added" },
         { label: "Category", value: transaction.category },
       ]}
       notes={transaction.notes || "No notes were added to this transaction."}
       onClose={onClose}
       actions={
         <>
-          <Button>
+          <Button onClick={onEdit}>
             <Pencil size="0.9375rem" />
             Edit transaction
           </Button>
-          <Button variant="secondary">
+          <Button variant="secondary" onClick={onDuplicate}>
             <Copy size="0.9375rem" />
             Duplicate
           </Button>

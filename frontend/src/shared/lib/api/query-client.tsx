@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "@/shared/ui/toast";
+import { sessionKey } from "@/shared/auth/session";
+import { setUnauthenticatedHandler } from "./client";
 import { ApiError } from "./types";
 
 /**
@@ -17,13 +19,13 @@ declare module "@tanstack/react-query" {
 }
 
 function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.code === "network_error") return "Can't reach the server. Check your connection.";
-    return error.message;
-  }
+  if (error instanceof ApiError) return error.message;
   if (error instanceof Error && error.message) return error.message;
   return "Something went wrong. Please try again.";
 }
+
+/** A request that failed only because the session ended already sends you to /login. */
+const isSessionError = (error: unknown) => error instanceof ApiError && error.code === "not_authenticated";
 
 /**
  * App-wide TanStack Query provider. One client per browser session, created
@@ -36,7 +38,7 @@ export function QueryProvider({ children }: { children: ReactNode }) {
       new QueryClient({
         queryCache: new QueryCache({
           onError: (error, query) => {
-            if (query.meta?.silentError) return;
+            if (query.meta?.silentError || isSessionError(error)) return;
             // Background refetch failures of data already on screen stay quiet.
             if (query.state.data !== undefined) return;
             toast.error("Couldn't load data", {
@@ -47,19 +49,27 @@ export function QueryProvider({ children }: { children: ReactNode }) {
         }),
         mutationCache: new MutationCache({
           onError: (error, _variables, _context, mutation) => {
-            if (mutation.meta?.silentError) return;
+            if (mutation.meta?.silentError || isSessionError(error)) return;
             toast.error("Couldn't save changes", { description: errorMessage(error) });
           },
         }),
         defaultOptions: {
           queries: {
             staleTime: 30_000,
-            retry: 1,
+            // Retrying a request that was refused (bad input, no permission, not found) never helps.
+            retry: (failureCount, error) =>
+              failureCount < 1 && !(error instanceof ApiError && error.status && error.status < 500),
             refetchOnWindowFocus: false,
           },
         },
       }),
   );
+
+  // When any request finds the session gone, mark the user signed out: the route guard sends them to /login.
+  useEffect(() => {
+    setUnauthenticatedHandler(() => client.setQueryData(sessionKey, null));
+    return () => setUnauthenticatedHandler(null);
+  }, [client]);
 
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

@@ -6,7 +6,8 @@ import { DetailsDrawer } from "@/shared/ui/DetailsDrawer";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { cn } from "@/shared/lib/utils";
 import { formatDate } from "@/shared/lib/format";
-import { formatTime, type Reminder } from "../data";
+import { formatTime } from "../constants";
+import type { Reminder } from "../types";
 import { ReminderIcon, priorityTone } from "./ReminderIcon";
 
 export function ReminderDrawer({
@@ -31,7 +32,7 @@ export function ReminderDrawer({
       label={`${reminder.title} details`}
       icon={<ReminderIcon category={reminder.category} large />}
       title={reminder.title}
-      subtitle={reminder.description}
+      subtitle={reminder.description || undefined}
       badges={
         <>
           <Badge tone={priorityTone(reminder.priority)}>{reminder.priority} priority</Badge>
@@ -41,11 +42,11 @@ export function ReminderDrawer({
       detailsTitle="Reminder information"
       details={[
         { label: "Category", value: reminder.category },
-        { label: "Related item", value: reminder.related },
+        { label: "Related item", value: reminder.related || "None" },
         { label: "Repeat", value: reminder.repeat },
         { label: "Notification", value: reminder.enabled ? reminder.notification : "Disabled" },
       ]}
-      notes={reminder.notes}
+      notes={reminder.notes || "No notes added."}
       stackedActions
       actions={
         <>
@@ -62,7 +63,7 @@ export function ReminderDrawer({
           {!done && (
             <Button variant="secondary" onClick={onSnooze}>
               <Clock3 size="0.9375rem" />
-              Snooze
+              Snooze for a day
             </Button>
           )}
           <Button variant="danger-ghost" onClick={onDelete}>
@@ -81,11 +82,11 @@ export function ReminderDrawer({
         )}
       >
         <span className="text-2xs text-subtle-foreground">Due date</span>
-        <strong className="mt-1 block text-3xl tracking-tight">{formatDate(reminder.dueISO)}</strong>
+        <strong className="mt-1 block text-3xl tracking-tight">{formatDate(reminder.dueDate)}</strong>
         <div className="mt-2 flex items-center gap-1.5 text-2xs text-muted-foreground">
           <Clock3 size="0.9375rem" />
           <span>
-            {formatTime(reminder.time)} · <b>{reminder.status}</b>
+            {formatTime(reminder.dueTime)} · <b>{reminder.status}</b>
           </span>
         </div>
       </div>

@@ -36,27 +36,25 @@ import { toast } from "@/shared/ui/toast";
 import { exportCsv } from "@/shared/lib/export-csv";
 import { describeDays, formatCurrency, formatDate } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
+import { billCategories, billFrequencies, billStatuses } from "./constants";
 import {
-  BILLS_TODAY,
-  billCategories,
-  billDays,
-  billFrequencies,
-  billStatuses,
-  type Bill,
-} from "./data";
-import {
+  useBillSummary,
   useBills,
   useCreateBill,
   useDeleteBill,
   useMarkBillPaid,
-  useUpdateBill,
+  useUpcomingBills,
 } from "./hooks";
-import type { NewBill } from "./api";
+import type { Bill, SummaryPeriod } from "./types";
+import { ListSkeleton, LoadError } from "@/shared/ui/QueryStates";
 import { BillDrawer } from "./components/BillDrawer";
 import { BillForm } from "./components/BillForm";
 import { BillGridCard } from "./components/BillGridCard";
 import { BillIcon } from "./components/BillIcon";
 import { UpcomingPayments } from "./components/UpcomingPayments";
+
+/** How many upcoming payments the card at the bottom shows. */
+const UPCOMING_SHOWN = 4;
 
 const ALL = {
   category: "All categories",
@@ -65,18 +63,12 @@ const ALL = {
   frequency: "All frequencies",
 } as const;
 
-const monthOf = (iso: string) => iso.slice(0, 7);
-const nextMonthOf = (month: string) => {
-  const [year, number] = month.split("-").map(Number);
-  return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, "0")}`;
-};
-
 type FormState = Bill | "new" | null;
 
 export function BillsPage() {
-  const { data: bills = [] } = useBills();
+  const { data: bills = [], isPending, isError, refetch } = useBills();
+  const { data: upcomingAll = [] } = useUpcomingBills();
   const createBill = useCreateBill();
-  const updateBill = useUpdateBill();
   const markPaid = useMarkBillPaid();
   const deleteBill = useDeleteBill();
 
@@ -87,6 +79,8 @@ export function BillsPage() {
   const [frequency, setFrequency] = useState<string>(ALL.frequency);
   const [sort, setSort] = useState("Due date");
   const [period, setPeriod] = useState("This month");
+  const summaryPeriod: SummaryPeriod = period === "Next month" ? "next_month" : "this_month";
+  const { data: summary } = useBillSummary(summaryPeriod);
   const [view, setView] = useState<ViewMode>("list");
   const [form, setForm] = useState<FormState>(null);
   const [selected, setSelected] = useState<Bill | null>(null);
@@ -95,84 +89,59 @@ export function BillsPage() {
   const visible = useMemo(() => {
     const needle = query.toLowerCase();
     const filtered = bills.filter((bill) => {
-      const days = billDays(bill);
+      const days = bill.daysUntilDue;
+      const unpaid = bill.status !== "Paid";
       return (
         `${bill.name} ${bill.payee} ${bill.category}`.toLowerCase().includes(needle) &&
         (category === ALL.category || bill.category === category) &&
         (status === ALL.status || bill.status === status) &&
         (frequency === ALL.frequency || bill.frequency === frequency) &&
         (due === ALL.due ||
-          (due === "Overdue" && days < 0) ||
-          (due === "Next 7 days" && days >= 0 && days <= 7) ||
-          (due === "Next 30 days" && days >= 0 && days <= 30))
+          (due === "Overdue" && bill.status === "Overdue") ||
+          (due === "Next 7 days" && unpaid && days >= 0 && days <= 7) ||
+          (due === "Next 30 days" && unpaid && days >= 0 && days <= 30))
       );
     });
     if (sort === "Amount: high to low") return [...filtered].sort((a, b) => b.amount - a.amount);
     if (sort === "Name") return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-    return [...filtered].sort((a, b) => a.dueISO.localeCompare(b.dueISO));
+    return [...filtered].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }, [bills, query, category, status, due, frequency, sort]);
 
-  const stats = useMemo(() => {
-    const month = period === "Next month" ? nextMonthOf(monthOf(BILLS_TODAY)) : monthOf(BILLS_TODAY);
-    const unpaid = bills.filter((bill) => bill.status !== "Paid");
-    const inPeriod = (bill: Bill) => monthOf(bill.dueISO) === month;
-    const sum = (list: Bill[]) => list.reduce((total, bill) => total + bill.amount, 0);
-    return {
-      totalDue: sum(unpaid),
-      dueInPeriod: sum(unpaid.filter(inPeriod)),
-      overdue: bills.filter((bill) => bill.status === "Overdue").length,
-      paidInPeriod: sum(bills.filter((bill) => bill.status === "Paid" && inPeriod(bill))),
-    };
-  }, [bills, period]);
-
-  const upcoming = useMemo(
-    () =>
-      bills
-        .filter((bill) => bill.status !== "Paid" && billDays(bill) <= 30)
-        .sort((a, b) => a.dueISO.localeCompare(b.dueISO))
-        .slice(0, 4),
-    [bills],
-  );
-
-  const saveBill = (input: NewBill) => {
-    if (form && form !== "new") {
-      updateBill.mutate({ ...form, ...input });
-      toast.success("Bill updated");
-    } else {
-      createBill.mutate(input);
-      toast.success("Bill added successfully");
-    }
-    setForm(null);
-    setSelected(null);
-  };
+  const upcoming = upcomingAll.slice(0, UPCOMING_SHOWN);
 
   const payBill = (bill: Bill) => {
-    markPaid.mutate(bill);
+    markPaid.mutate(
+      { id: bill.id, dueDate: bill.dueDate },
+      { onSuccess: () => toast.success(`${bill.name} marked as paid`) },
+    );
     setSelected(null);
-    toast.success(`${bill.name} marked as paid`);
   };
 
   const duplicateBill = (bill: Bill) => {
-    createBill.mutate({
-      name: `${bill.name} copy`,
-      payee: bill.payee,
-      category: bill.category,
-      amount: bill.amount,
-      dueISO: bill.dueISO,
-      frequency: bill.frequency,
-      payment: bill.payment,
-      account: bill.account,
-      reminder: bill.reminder,
-      notes: bill.notes,
-    });
-    toast.success("Bill duplicated");
+    createBill.mutate(
+      {
+        name: `${bill.name} copy`,
+        payee: bill.payee,
+        category: bill.category,
+        amount: bill.amount,
+        dueDate: bill.dueDate,
+        frequency: bill.frequency,
+        paymentMethod: bill.paymentMethod,
+        paymentAccount: bill.paymentAccount,
+        reminderEnabled: bill.reminderEnabled,
+        notes: bill.notes,
+      },
+      { onSuccess: () => toast.success("Bill duplicated") },
+    );
   };
 
   const confirmDelete = () => {
-    if (deleting) deleteBill.mutate(deleting.id);
-    setDeleting(null);
+    if (!deleting) return;
+    deleteBill.mutate(deleting.id, {
+      onSuccess: () => toast.success("Bill deleted"),
+      onSettled: () => setDeleting(null),
+    });
     setSelected(null);
-    toast.success("Bill deleted");
   };
 
   const editBill = (bill: Bill) => {
@@ -188,9 +157,9 @@ export function BillsPage() {
         bill.payee,
         bill.category,
         bill.amount,
-        formatDate(bill.dueISO),
+        formatDate(bill.dueDate),
         bill.frequency,
-        bill.payment,
+        bill.paymentMethod,
         bill.status,
       ]),
     ]);
@@ -238,10 +207,10 @@ export function BillsPage() {
         </Select>
       </PeriodRow>
       <StatGrid>
-        <StatCard icon={ReceiptIndianRupee} label="Total due" value={formatCurrency(stats.totalDue)} detail="Outstanding bills and payments" tone="indigo" />
-        <StatCard icon={CalendarClock} label={period === "Next month" ? "Due next month" : "Due this month"} value={formatCurrency(stats.dueInPeriod)} detail="Unpaid payments in this period" tone="amber" />
-        <StatCard icon={CircleAlert} label="Overdue bills" value={`${stats.overdue} ${stats.overdue === 1 ? "bill" : "bills"}`} detail="Require your attention" tone="rose" />
-        <StatCard icon={Check} label={period === "Next month" ? "Paid next month" : "Paid this month"} value={formatCurrency(stats.paidInPeriod)} detail="Successfully recorded payments" tone="emerald" />
+        <StatCard icon={ReceiptIndianRupee} label="Total due" value={summary ? formatCurrency(summary.totalDue) : "—"} detail="Outstanding bills and payments" tone="indigo" />
+        <StatCard icon={CalendarClock} label={period === "Next month" ? "Due next month" : "Due this month"} value={summary ? formatCurrency(summary.dueInPeriod) : "—"} detail="Unpaid payments in this period" tone="amber" />
+        <StatCard icon={CircleAlert} label="Overdue bills" value={summary ? `${summary.overdueCount} ${summary.overdueCount === 1 ? "bill" : "bills"}` : "—"} detail="Require your attention" tone="rose" />
+        <StatCard icon={Check} label={period === "Next month" ? "Paid next month" : "Paid this month"} value={summary ? formatCurrency(summary.paidInPeriod) : "—"} detail="Successfully recorded payments" tone="emerald" />
       </StatGrid>
       <Card>
         <CardHeader
@@ -284,7 +253,11 @@ export function BillsPage() {
             <ViewToggle value={view} onChange={setView} />
           </ToolbarFilters>
         </Toolbar>
-        {visible.length === 0 ? (
+        {isPending ? (
+          <ListSkeleton label="Loading bills" />
+        ) : isError ? (
+          <LoadError what="bills" onRetry={() => void refetch()} />
+        ) : visible.length === 0 ? (
           <EmptyState
             icon={bills.length === 0 ? ReceiptIndianRupee : Search}
             title={bills.length === 0 ? "No bills yet" : "No matching bills"}
@@ -322,7 +295,6 @@ export function BillsPage() {
             </THead>
             <TBody>
               {visible.map((bill) => {
-                const days = billDays(bill);
                 return (
                   <TR key={bill.id} interactive onClick={() => setSelected(bill)}>
                     <TD primary>
@@ -336,10 +308,10 @@ export function BillsPage() {
                     </TD>
                     <TD label="Due date">
                       <CellStack
-                        primary={formatDate(bill.dueISO)}
+                        primary={formatDate(bill.dueDate)}
                         secondary={
                           <span className={cn(bill.status === "Overdue" && "text-destructive")}>
-                            {bill.status === "Paid" ? "Paid" : describeDays(days)}
+                            {bill.status === "Paid" ? "Paid" : describeDays(bill.daysUntilDue)}
                           </span>
                         }
                       />
@@ -348,7 +320,7 @@ export function BillsPage() {
                       {bill.frequency}
                     </TD>
                     <TD label="Payment" hideOnMobile>
-                      {bill.payment}
+                      {bill.paymentMethod || "—"}
                     </TD>
                     <TD label="Status">
                       <StatusBadge status={bill.status} />
@@ -372,7 +344,14 @@ export function BillsPage() {
       </Card>
       <UpcomingPayments bills={upcoming} onOpen={setSelected} />
       {form && (
-        <BillForm bill={form === "new" ? undefined : form} onClose={() => setForm(null)} onSave={saveBill} />
+        <BillForm
+          bill={form === "new" ? undefined : form}
+          onClose={() => setForm(null)}
+          onSaved={(_saved, created) => {
+            setForm(null);
+            toast.success(created ? "Bill added successfully" : "Bill updated");
+          }}
+        />
       )}
       {selected && (
         <BillDrawer

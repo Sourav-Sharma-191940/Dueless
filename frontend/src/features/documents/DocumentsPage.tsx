@@ -1,16 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Archive,
   Download,
-  Eye,
   FileCheck2,
   FileText,
   Files,
   Pencil,
-  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -18,65 +16,103 @@ import {
 import { Badge, Button, Card, IconTile } from "@/shared/ui/primitives";
 import { CardHeader, PageHeader } from "@/shared/ui/PageHeader";
 import { EmptyState, FilterChips, PageStack, SearchInput, TableFooter, ViewToggle, type ViewMode } from "@/shared/ui/layout";
-import { Select } from "@/shared/ui/Select";
 import { StatCard, StatGrid } from "@/shared/ui/StatCard";
-import { exportCsv } from "@/shared/lib/export-csv";
-import { documentCategories, type DocumentRecord } from "./data";
-import { useDeleteDocument, useDocuments } from "./hooks";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { ActionMenu } from "@/shared/ui/ActionMenu";
 import { CellMain, DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
-import { DocumentDrawer } from "./components/DocumentDrawer";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { ListSkeleton, LoadError } from "@/shared/ui/QueryStates";
+import { toast } from "@/shared/ui/toast";
+import { exportCsv } from "@/shared/lib/export-csv";
+import { formatDate } from "@/shared/lib/format";
+import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
+import { documentFileUrl } from "./api";
+import { ALL_DOCUMENTS, addedOn, categoryFilters, formatBytes } from "./constants";
+import {
+  useDeleteDocument,
+  useDocumentSummary,
+  useDocuments,
+  useExpiringDocuments,
+  useStorageSettings,
+} from "./hooks";
+import type { DocumentRecord } from "./types";
 import { DocumentCard } from "./components/DocumentCard";
+import { DocumentDrawer } from "./components/DocumentDrawer";
+import { EditDocumentModal } from "./components/EditDocumentModal";
 import { ExpiryItem } from "./components/ExpiryItem";
 import { StorageCard } from "./components/StorageCard";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { StorageSettingsModal } from "./components/StorageSettingsModal";
 import { UploadModal } from "./components/UploadModal";
 
-const noop = () => {};
+const download = (record: DocumentRecord) => window.open(documentFileUrl(record.id), "_blank", "noopener");
+
+/** What the page says when Google sends the browser back after the Drive consent screen. */
+const driveMessages: Record<string, { ok: boolean; text: string }> = {
+  connected: { ok: true, text: "Google Drive connected" },
+  cancelled: { ok: false, text: "Google Drive was not connected" },
+  error: { ok: false, text: "Couldn't connect Google Drive. Please try again." },
+};
 
 export function DocumentsPage() {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<string>("All Documents");
+  const [category, setCategory] = useState<string>(ALL_DOCUMENTS);
   const [view, setView] = useState<ViewMode>("list");
   const [selected, setSelected] = useState<DocumentRecord | null>(null);
+  const [editing, setEditing] = useState<DocumentRecord | null>(null);
   const [deleting, setDeleting] = useState<DocumentRecord | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [storageOpen, setStorageOpen] = useState(false);
 
-  const { data: documents = [], isLoading } = useDocuments();
+  const search = useDebouncedValue(query.trim());
+  const filters = { search: search || undefined, category: category === ALL_DOCUMENTS ? undefined : category };
+  const { data: documents = [], isPending, isError, refetch } = useDocuments(filters);
+  const { data: summary } = useDocumentSummary();
+  const { data: expiring = [] } = useExpiringDocuments();
+  const { data: storage } = useStorageSettings();
   const deleteDocument = useDeleteDocument();
 
-  const visible = useMemo(
-    () =>
-      documents.filter((doc) => {
-        const matchesQuery = doc.name.toLowerCase().includes(query.toLowerCase());
-        const matchesCategory = category === "All Documents" || doc.category === category;
-        return matchesQuery && matchesCategory;
-      }),
-    [category, documents, query],
-  );
+  // Back from Google: say how it went, open the storage panel, and tidy the address bar.
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("drive");
+    if (!result || !(result in driveMessages)) return;
+    const { ok, text } = driveMessages[result];
+    (ok ? toast.success : toast.error)(text);
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time reaction to the redirect
+    setStorageOpen(true);
+  }, []);
 
-  const findById = (id: number) => documents.find((item) => item.id === id) ?? null;
+  const hasFilters = query !== "" || category !== ALL_DOCUMENTS;
+  const clearFilters = () => {
+    setQuery("");
+    setCategory(ALL_DOCUMENTS);
+  };
 
+  const openEdit = (record: DocumentRecord) => {
+    setSelected(null);
+    setEditing(record);
+  };
   const openDelete = (record: DocumentRecord) => {
     setSelected(null);
     setDeleting(record);
   };
-
   const confirmDelete = () => {
-    if (deleting) deleteDocument.mutate(deleting.id);
-    setDeleting(null);
+    if (!deleting) return;
+    deleteDocument.mutate(deleting.id, {
+      onSuccess: () => toast.success("Document deleted"),
+      onSettled: () => setDeleting(null),
+    });
   };
 
   const exportDocuments = () =>
     exportCsv("personal-command-center-documents", [
       ["Document", "Category", "Type", "Added On", "Expiry Date", "Status"],
-      ...visible.map((item) => [
+      ...documents.map((item) => [
         item.name,
         item.category,
-        item.type,
-        item.added,
-        item.expiry,
+        item.fileType,
+        addedOn(item.createdAt),
+        item.expiresOn ? formatDate(item.expiresOn) : "",
         item.status,
       ]),
     ]);
@@ -99,40 +135,42 @@ export function DocumentsPage() {
           </>
         }
       />
-
-      <StorageCard usedLabel="1.8 GB" totalLabel="5 GB" percent={36} />
-
+      <StorageCard
+        settings={storage}
+        totalBytes={summary?.totalBytes}
+        totalDocuments={summary?.totalDocuments}
+        onManage={() => setStorageOpen(true)}
+      />
       <StatGrid>
         <StatCard
           icon={Files}
           label="Total documents"
-          value="48"
+          value={summary ? String(summary.totalDocuments) : "—"}
           detail="Across all categories"
           tone="indigo"
         />
         <StatCard
           icon={AlertTriangle}
           label="Expiring soon"
-          value="3"
-          detail="Expiring within 30 days"
+          value={summary ? String(summary.expiringSoon) : "—"}
+          detail={`Expiring within ${summary?.expiringWindowDays ?? 30} days${summary && summary.expired > 0 ? ` · ${summary.expired} expired` : ""}`}
           tone="amber"
         />
         <StatCard
           icon={FileCheck2}
           label="Recently added"
-          value="6"
+          value={summary ? String(summary.addedThisMonth) : "—"}
           detail="Added this month"
           tone="emerald"
         />
         <StatCard
           icon={Archive}
-          label="Document categories"
-          value="8"
-          detail="Organized categories"
+          label="Categories in use"
+          value={summary ? String(summary.categoriesInUse) : "—"}
+          detail="Out of 7 categories"
           tone="slate"
         />
       </StatGrid>
-
       <Card>
         <div className="flex flex-col gap-2.25 p-3 sm:gap-3 sm:px-4 sm:pt-3.75 sm:pb-3 lg:flex-row lg:items-center lg:justify-between">
           <SearchInput
@@ -141,53 +179,46 @@ export function DocumentsPage() {
             placeholder="Search documents..."
             className="lg:w-67.5"
           />
-          <div className="flex flex-wrap items-center gap-1.75">
-            <Select value="All categories" onChange={noop} label="Filter by category" className="max-sm:flex-1">
-              <option>All categories</option>
-            </Select>
-            <Select value="All types" onChange={noop} label="Filter by type" className="max-sm:hidden">
-              <option>All types</option>
-            </Select>
-            <Select value="Recently updated" onChange={noop} label="Sort documents" className="max-sm:hidden">
-              <option>Recently updated</option>
-            </Select>
-            <ViewToggle value={view} onChange={setView} />
-          </div>
+          <ViewToggle value={view} onChange={setView} />
         </div>
-
         <FilterChips
           label="Filter by document category"
-          options={documentCategories}
-          value={category}
+          options={categoryFilters}
+          value={category as (typeof categoryFilters)[number]}
           onChange={setCategory}
           className="gap-1.25 px-3 pb-2.5 sm:px-4 sm:pb-3.25"
         />
-
-        {isLoading ? (
-          <EmptyState
-            icon={Search}
-            title="Loading documents..."
-            description="Fetching your secure document vault."
-            className="min-h-77.5"
-          />
-        ) : visible.length === 0 ? (
-          <EmptyState
-            icon={Search}
-            title="No documents found"
-            description="Try a different search term or clear your selected category."
-            className="min-h-77.5"
-            action={
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setQuery("");
-                  setCategory("All Documents");
-                }}
-              >
-                Clear filters
-              </Button>
-            }
-          />
+        {isPending ? (
+          <ListSkeleton label="Loading documents" />
+        ) : isError ? (
+          <LoadError what="documents" onRetry={() => void refetch()} />
+        ) : documents.length === 0 ? (
+          hasFilters ? (
+            <EmptyState
+              icon={Search}
+              title="No documents found"
+              description="Try a different search term or clear your selected category."
+              className="min-h-77.5"
+              action={
+                <Button variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={Files}
+              title="No documents yet"
+              description="Upload your first document to start building your vault."
+              className="min-h-77.5"
+              action={
+                <Button onClick={() => setUploadOpen(true)}>
+                  <Upload size="0.9375rem" />
+                  Upload document
+                </Button>
+              }
+            />
+          )
         ) : view === "list" ? (
           <DataTable className="sm:min-w-212.5">
             <THead>
@@ -201,7 +232,7 @@ export function DocumentsPage() {
               </TH>
             </THead>
             <TBody>
-              {visible.map((record) => (
+              {documents.map((record) => (
                 <TR
                   key={record.id}
                   interactive
@@ -223,15 +254,15 @@ export function DocumentsPage() {
                         </IconTile>
                       }
                       title={record.name}
-                      subtitle={`${record.type} · ${record.size}`}
+                      subtitle={`${record.fileType} · ${formatBytes(record.sizeBytes)}${record.loanName ? ` · ${record.loanName}` : ""}`}
                     />
                   </TD>
                   <TD label="Category">
                     <Badge tone="slate">{record.category}</Badge>
                   </TD>
-                  <TD label="Added">{record.added}</TD>
+                  <TD label="Added">{addedOn(record.createdAt)}</TD>
                   <TD label="Expires" hideOnMobile>
-                    {record.expiry}
+                    {record.expiresOn ? formatDate(record.expiresOn) : "Does not expire"}
                   </TD>
                   <TD label="Status" className="max-sm:self-end max-sm:text-right">
                     <StatusBadge status={record.status} />
@@ -240,25 +271,10 @@ export function DocumentsPage() {
                     <ActionMenu
                       label={`Actions for ${record.name}`}
                       items={[
-                        {
-                          label: "View details",
-                          icon: FileText,
-                          onSelect: () => setSelected(record),
-                        },
-                        { label: "Preview", icon: Eye, onSelect: () => setSelected(record) },
-                        { label: "Download", icon: Download, onSelect: noop },
-                        {
-                          label: "Edit metadata",
-                          icon: Pencil,
-                          onSelect: () => setSelected(record),
-                        },
-                        { label: "Replace file", icon: RefreshCw, onSelect: noop },
-                        {
-                          label: "Delete",
-                          icon: Trash2,
-                          onSelect: () => openDelete(record),
-                          danger: true,
-                        },
+                        { label: "View details", icon: FileText, onSelect: () => setSelected(record) },
+                        { label: "Download", icon: Download, onSelect: () => download(record) },
+                        { label: "Edit details", icon: Pencil, onSelect: () => openEdit(record) },
+                        { label: "Delete", icon: Trash2, onSelect: () => openDelete(record), danger: true },
                       ]}
                     />
                   </TD>
@@ -268,56 +284,66 @@ export function DocumentsPage() {
           </DataTable>
         ) : (
           <div className="grid grid-cols-1 gap-2.5 border-t border-border p-2.5 max-sm:bg-background xs:grid-cols-2 sm:p-4 sm:pt-3.5 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-            {visible.map((record) => (
+            {documents.map((record) => (
               <DocumentCard key={record.id} record={record} onOpen={() => setSelected(record)} />
             ))}
           </div>
         )}
-
-        <TableFooter shown={visible.length} total={documents.length} noun="documents" />
+        <TableFooter shown={documents.length} total={hasFilters ? documents.length : (summary?.totalDocuments ?? documents.length)} noun="documents" />
       </Card>
-
       <Card>
-        <CardHeader
-          title="Expiring documents"
-          subtitle="Documents that may need your attention"
-          action={<Button variant="ghost">View all</Button>}
-        />
-        <div className="grid grid-cols-1 gap-2.5 px-3 pb-3 sm:px-4 sm:pb-4 md:grid-cols-2">
-          <ExpiryItem
-            tone="amber"
-            title="Car Insurance Policy"
-            meta="Insurance · Expires 28 Jul 2026"
-            badge="Expiring soon"
-            onOpen={() => setSelected(findById(5))}
+        <CardHeader title="Expiring documents" subtitle="Documents that have expired or expire within 30 days" />
+        {expiring.length === 0 ? (
+          <EmptyState
+            compact
+            icon={FileCheck2}
+            title="Nothing needs attention"
+            description="Documents with an expiry date show up here as it gets close."
           />
-          <ExpiryItem
-            tone="indigo"
-            title="Health Insurance"
-            meta="Insurance · Expires 20 Aug 2027"
-            badge="Reminder set"
-            onOpen={() => setSelected(findById(8))}
-          />
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 px-3 pb-3 sm:px-4 sm:pb-4 md:grid-cols-2">
+            {expiring.map((record) => (
+              <ExpiryItem
+                key={record.id}
+                tone={record.status === "Expired" ? "rose" : "amber"}
+                title={record.name}
+                meta={`${record.category} · ${record.status === "Expired" ? "Expired" : "Expires"} ${record.expiresOn ? formatDate(record.expiresOn) : ""}`}
+                badge={record.status}
+                onOpen={() => setSelected(record)}
+              />
+            ))}
+          </div>
+        )}
       </Card>
-
       {selected && (
         <DocumentDrawer
           record={selected}
           onClose={() => setSelected(null)}
+          onEdit={() => openEdit(selected)}
           onDelete={() => openDelete(selected)}
+        />
+      )}
+      {editing && (
+        <EditDocumentModal
+          record={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            toast.success("Document updated");
+          }}
         />
       )}
       {deleting && (
         <ConfirmDialog
           title={<>Delete &ldquo;{deleting.name}&rdquo;?</>}
-          description="This document will be permanently removed from your secure storage. This action cannot be undone."
+          description="The file will be removed from storage. This action cannot be undone."
           confirmLabel="Delete document"
           onCancel={() => setDeleting(null)}
           onConfirm={confirmDelete}
         />
       )}
       {uploadOpen && <UploadModal onClose={() => setUploadOpen(false)} />}
+      {storageOpen && <StorageSettingsModal onClose={() => setStorageOpen(false)} />}
     </PageStack>
   );
 }

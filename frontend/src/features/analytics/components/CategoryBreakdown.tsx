@@ -5,7 +5,7 @@ import { ColorDot, DonutRing } from "@/shared/ui/DonutChart";
 import { EmptyState } from "@/shared/ui/layout";
 import { Progress } from "@/shared/ui/Progress";
 import { formatCurrency } from "@/shared/lib/format";
-import type { CategoryAmount } from "../data";
+import type { CategoryAmount } from "../types";
 import { withShare } from "../metrics";
 import { ChangeBadge } from "./ChangeBadge";
 
@@ -62,10 +62,14 @@ export function CategoryComparison({ items, enabled }: { items: CategoryAmount[]
               <Progress
                 value={(item.amount / max) * 100}
                 label={`${item.name} spending relative to the largest category`}
-                color={(item.change ?? 0) > 0 ? "rose" : "emerald"}
+                color={item.change == null ? "slate" : item.change > 0 ? "rose" : "emerald"}
               />
               <span className="justify-self-end">
-                <ChangeBadge value={item.change ?? 0} lowerIsBetter />
+                {item.change == null ? (
+                  <span className="text-3xs text-subtle-foreground">New</span>
+                ) : (
+                  <ChangeBadge value={item.change} lowerIsBetter />
+                )}
               </span>
             </li>
           ))}

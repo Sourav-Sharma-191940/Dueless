@@ -1,12 +1,14 @@
 # Zorvo frontend
 
-Next.js (App Router) + Tailwind CSS v4. The UI runs on built-in sample data until a backend is configured.
+Next.js (App Router) + Tailwind CSS v4. Talks to the Zorvo API in [`../backend`](../backend).
+
+> **Migration in progress.** Auth and Expenses use the real API. Loans, Subscriptions, Documents, Bills, Reminders, Analytics, Settings and the Dashboard still show built-in sample data (`data.ts` in each feature) and are being connected one at a time. A feature is done when its `data.ts` fixtures are deleted.
 
 ## Run
 
 ```bash
 npm install
-cp .env.example .env.local   # optional; leave NEXT_PUBLIC_API_BASE_URL empty for sample data
+cp .env.example .env.local   # NEXT_PUBLIC_API_BASE_URL must point at a running API
 npm run dev
 ```
 
@@ -37,7 +39,11 @@ src/
 
 ## Data layer
 
-Each feature's `api.ts` is the only place that knows where data comes from. With `NEXT_PUBLIC_API_BASE_URL` unset it returns sample data from `data.ts`; once set, it calls the backend and the UI is unchanged. Fixture writes are held in the React Query cache and are not persisted across reloads.
+Each feature's `api.ts` is the only place that knows where data comes from. It calls the API through `shared/lib/api/client.ts`, which handles cookies, CSRF, the `X-Workspace-Id` header, snake_case/camelCase conversion, error shaping and the "session ended" redirect. Lists the server pages (`requestWithMeta`) are fetched a page at a time; small collections use `requestAll`.
+
+`NEXT_PUBLIC_API_BASE_URL` is inlined into the JavaScript at **build time** (Next.js rule), so set it before `npm run dev` or `npm run build`; changing it later needs a rebuild.
+
+A connected feature has `types.ts` (shapes), `constants.ts` (option lists), `api.ts`, `hooks.ts` and its components, and no sample data. Not-yet-connected features still have the older `data.ts` with fixtures and an `isBackendConfigured` check (always false for now).
 
 ## Module boundaries (ESLint)
 

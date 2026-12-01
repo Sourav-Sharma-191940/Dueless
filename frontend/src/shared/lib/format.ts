@@ -26,3 +26,24 @@ export function describeDays(days: number): string {
   if (days === 0) return "Due today";
   return `In ${days} ${days === 1 ? "day" : "days"}`;
 }
+
+/** A Date as "YYYY-MM-DD" in the user's own time zone (toISOString would shift it to UTC). */
+export function toISODate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export const todayISO = () => toISODate(new Date());
+
+/** `iso` moved by whole days (negative = earlier). */
+export function addDaysISO(iso: string, days: number): string {
+  const date = new Date(`${iso}T12:00:00`);
+  date.setDate(date.getDate() + days);
+  return toISODate(date);
+}
+
+/** How much `current` differs from `previous`, in percent (one decimal). `null` when there is nothing to compare against. */
+export function percentChange(current: number, previous: number): number | null {
+  if (previous <= 0) return null;
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}

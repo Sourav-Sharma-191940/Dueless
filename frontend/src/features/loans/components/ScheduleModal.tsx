@@ -6,15 +6,17 @@ import { FormModal } from "@/shared/ui/FormModal";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { EmptyState, FilterChips, InfoTile, TableFooter } from "@/shared/ui/layout";
 import { DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
-import { formatCurrency, type Loan } from "../data";
+import { formatCurrency, formatDate } from "@/shared/lib/format";
+import type { Loan } from "../types";
 import { useLoanSchedule } from "../hooks";
+import { LoadError } from "@/shared/ui/QueryStates";
 
 const filters = ["All installments", "Upcoming", "Paid", "Overdue"] as const;
 type Filter = (typeof filters)[number];
 
 export function ScheduleModal({ loan, onClose }: { loan: Loan; onClose: () => void }) {
   const [filter, setFilter] = useState<Filter>("All installments");
-  const { data: schedule = [], isLoading } = useLoanSchedule(loan.id);
+  const { data: schedule = [], isPending, isError, refetch } = useLoanSchedule(loan.id);
 
   const shown = schedule.filter((item) =>
     filter === "All installments"
@@ -33,23 +35,25 @@ export function ScheduleModal({ loan, onClose }: { loan: Loan; onClose: () => vo
       onClose={onClose}
     >
       <div className="mb-3.5 grid grid-cols-2 gap-2.25 sm:grid-cols-3">
-        <InfoTile label="Monthly EMI" value={formatCurrency(loan.emi)} />
-        <InfoTile label="Outstanding" value={formatCurrency(loan.outstanding)} />
-        <InfoTile label="Remaining" value={`${loan.remaining} installments`} className="max-sm:col-span-full" />
+        <InfoTile label="Monthly EMI" value={formatCurrency(loan.emiAmount)} />
+        <InfoTile label="Still to repay" value={formatCurrency(loan.outstandingAmount)} />
+        <InfoTile label="Remaining" value={`${loan.remainingInstallments} installments`} className="max-sm:col-span-full" />
       </div>
 
       <div className="flex flex-col items-start gap-3 border-t border-border py-2.5 sm:flex-row sm:items-center sm:justify-between">
         <FilterChips options={filters} value={filter} onChange={setFilter} label="Filter installments" />
-        <small className="text-3xs text-subtle-foreground">Illustrative allocations until calculated by the backend.</small>
+        <small className="text-3xs text-subtle-foreground">What is still owed, divided into EMIs. No interest is added.</small>
       </div>
 
       <div className="overflow-hidden rounded-md border border-border">
-        {isLoading ? (
+        {isPending ? (
           <div aria-label="Loading schedule" className="grid min-h-64 content-start">
             {[1, 2, 3, 4].map((row) => (
               <span key={row} className="mx-3 h-13 animate-pulse border-b border-border bg-muted" />
             ))}
           </div>
+        ) : isError ? (
+          <LoadError what="the schedule" onRetry={() => void refetch()} />
         ) : shown.length === 0 ? (
           <EmptyState
             compact
@@ -59,14 +63,12 @@ export function ScheduleModal({ loan, onClose }: { loan: Loan; onClose: () => vo
             className="border-t-0"
           />
         ) : (
-          <DataTable className="sm:min-w-197.5 sm:[&_td]:h-12.75">
+          <DataTable className="sm:min-w-150 sm:[&_td]:h-12.75">
             <THead>
               <TH>Installment</TH>
               <TH>Due date</TH>
-              <TH>Principal</TH>
-              <TH>Interest</TH>
-              <TH>Total EMI</TH>
-              <TH>Balance</TH>
+              <TH>EMI amount</TH>
+              <TH>Still to repay after</TH>
               <TH>Status</TH>
             </THead>
             <TBody>
@@ -74,15 +76,13 @@ export function ScheduleModal({ loan, onClose }: { loan: Loan; onClose: () => vo
                 <TR key={item.number}>
                   <TD primary className="font-semibold">
                     #{item.number}
-                    <span className="sm:hidden"> · {item.date}</span>
+                    <span className="sm:hidden"> · {formatDate(item.dueDate)}</span>
                   </TD>
                   <TD label="Due date" hideOnMobile>
-                    {item.date}
+                    {formatDate(item.dueDate)}
                   </TD>
-                  <TD label="Principal">{formatCurrency(item.principal)}</TD>
-                  <TD label="Interest">{formatCurrency(item.interest)}</TD>
-                  <TD label="Total EMI">{formatCurrency(item.total)}</TD>
-                  <TD label="Balance">{formatCurrency(item.balance)}</TD>
+                  <TD label="EMI amount">{formatCurrency(item.total)}</TD>
+                  <TD label="After this EMI">{formatCurrency(item.balanceAfter)}</TD>
                   <TD label="Status">
                     <StatusBadge status={item.status} dot={false} />
                   </TD>
@@ -91,7 +91,7 @@ export function ScheduleModal({ loan, onClose }: { loan: Loan; onClose: () => vo
             </TBody>
           </DataTable>
         )}
-        <TableFooter compact shown={shown.length} total={loan.remaining} noun="installments" />
+        <TableFooter compact shown={shown.length} total={schedule.length} noun="installments" />
       </div>
     </FormModal>
   );

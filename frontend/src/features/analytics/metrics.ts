@@ -1,4 +1,4 @@
-import type { AnalyticsReport, CategoryAmount, MonthlyFlow } from "./data";
+import type { AnalyticsReport, CategoryAmount, MonthlyFlow } from "./types";
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const average = (values: number[]) => (values.length ? sum(values) / values.length : 0);
@@ -33,20 +33,4 @@ export function summarizeTrend(trend: AnalyticsReport["trend"]) {
   const high = trend.reduce((best, item) => (item.amount > best.amount ? item : best), trend[0]);
   const low = trend.reduce((best, item) => (item.amount < best.amount ? item : best), trend[0]);
   return { average: Math.round(average(amounts)), high, low };
-}
-
-/** Multipliers whose quarters are round numbers, so a 5-label axis reads cleanly (₹160k → 120, 80, 40, 0). */
-const AXIS_STEPS = [1, 1.2, 1.6, 2, 2.4, 3.2, 4, 4.8, 6, 8, 10];
-
-/** Round `value` up to an axis maximum that divides evenly into four. */
-export function niceCeil(value: number): number {
-  if (value <= 0) return 4;
-  const magnitude = 10 ** Math.floor(Math.log10(value));
-  const step = AXIS_STEPS.find((candidate) => value <= candidate * magnitude) ?? 10;
-  return step * magnitude;
-}
-
-/** Evenly spaced axis labels from the top value down to zero. */
-export function axisTicks(max: number, count = 5): number[] {
-  return Array.from({ length: count }, (_, index) => (max * (count - 1 - index)) / (count - 1));
 }

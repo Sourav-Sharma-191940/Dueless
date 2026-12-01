@@ -6,7 +6,7 @@ import { DetailsDrawer } from "@/shared/ui/DetailsDrawer";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { cn } from "@/shared/lib/utils";
 import { describeDays, formatCurrency, formatDate } from "@/shared/lib/format";
-import { billDays, type Bill } from "../data";
+import type { Bill } from "../types";
 import { BillIcon } from "./BillIcon";
 
 export function BillDrawer({
@@ -22,7 +22,6 @@ export function BillDrawer({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const days = billDays(bill);
   const overdue = bill.status === "Overdue";
   return (
     <DetailsDrawer
@@ -39,12 +38,12 @@ export function BillDrawer({
       detailsTitle="Payment information"
       details={[
         { label: "Billing frequency", value: bill.frequency },
-        { label: "Payment method", value: bill.payment },
-        { label: "Payment account", value: bill.account },
-        { label: "Last paid", value: bill.lastPaidISO ? formatDate(bill.lastPaidISO) : "Not paid yet" },
-        { label: "Reminder", value: bill.reminder ? "Enabled" : "Off" },
+        { label: "Payment method", value: bill.paymentMethod || "Not specified" },
+        { label: "Payment account", value: bill.paymentAccount || "Not specified" },
+        { label: "Last paid", value: bill.lastPaidOn ? formatDate(bill.lastPaidOn) : "Not paid yet" },
+        { label: "Reminder", value: bill.reminderEnabled ? "Enabled" : "Off" },
       ]}
-      notes={bill.notes}
+      notes={bill.notes || "No notes added."}
       stackedActions
       actions={
         <>
@@ -77,7 +76,7 @@ export function BillDrawer({
         <div className="mt-2 flex items-center gap-1.5 text-2xs text-muted-foreground">
           <CalendarClock size="0.9375rem" />
           <span>
-            Due {formatDate(bill.dueISO)} · <b className={cn(overdue && "text-destructive")}>{describeDays(days)}</b>
+            {bill.status === "Paid" ? "Was due" : "Due"} {formatDate(bill.dueDate)}{bill.status !== "Paid" && (<> · <b className={cn(overdue && "text-destructive")}>{describeDays(bill.daysUntilDue)}</b></>)}
           </span>
         </div>
       </div>

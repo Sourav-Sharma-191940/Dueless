@@ -1,14 +1,14 @@
 /**
- * Standard API response envelope.
- * Mirrors the backend contract defined in the foundation design doc:
+ * Standard API response envelope, as the backend sends it (after the client converts
+ * snake_case keys to camelCase):
  *   success -> { success: true, data, meta }
  *   error   -> { success: false, error }
  */
 export interface PaginationMeta {
   page: number;
-  page_size: number;
+  pageSize: number;
   total: number;
-  total_pages: number;
+  totalPages: number;
 }
 
 export interface ResponseMeta {

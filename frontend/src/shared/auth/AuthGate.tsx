@@ -2,8 +2,10 @@
 
 import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/shared/ui/primitives";
 import { Skeleton } from "@/shared/ui/Skeleton";
-import { consumeLeftOnPurpose, useSession } from "./session";
+import { consumeLeftOnPurpose, sessionKey, useSession } from "./session";
 
 /** Only allow same-site relative paths as a post-login destination. */
 export function safeNextPath(value: string | null | undefined): string {
@@ -18,7 +20,28 @@ function FullPageLoading() {
   );
 }
 
-/** Wrap pages that need a signed-in user. Anonymous visitors go to /login. */
+/** The server could not be reached, so we can't tell whether you're signed in. Don't guess. */
+function ServerUnreachable() {
+  const queryClient = useQueryClient();
+  return (
+    <div role="alert" className="grid min-h-dvh place-items-center bg-background p-6 text-center">
+      <div className="grid max-w-sm gap-3">
+        <h1 className="text-3xl">Can&rsquo;t reach the server</h1>
+        <p className="text-md text-muted-foreground">
+          Check your connection and try again. Your data is safe.
+        </p>
+        <Button onClick={() => void queryClient.invalidateQueries({ queryKey: sessionKey })}>Try again</Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Wrap pages that need a signed-in user. Anonymous visitors go to /login.
+ *
+ * This is a convenience for the UI, not security: the API refuses every request without a valid
+ * session no matter what the browser shows.
+ */
 export function AuthGate({ children }: { children: ReactNode }) {
   const session = useSession();
   const router = useRouter();
@@ -33,6 +56,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }, [session.status, pathname, router]);
 
+  if (session.status === "error") return <ServerUnreachable />;
   if (session.status !== "authenticated") return <FullPageLoading />;
   return <>{children}</>;
 }
@@ -49,6 +73,7 @@ export function GuestGate({ children }: { children: ReactNode }) {
     }
   }, [session.status, router]);
 
+  if (session.status === "error") return <ServerUnreachable />;
   if (session.status === "loading" || session.status === "authenticated") return <FullPageLoading />;
   return <>{children}</>;
 }

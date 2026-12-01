@@ -35,3 +35,23 @@ export function donutGradient(items: { amount: number; color: string }[]): strin
   });
   return `conic-gradient(${stops.join(", ")})`;
 }
+
+/** Multipliers whose quarters are round numbers, so a 5-label axis reads cleanly (₹160k → 120, 80, 40, 0). */
+const AXIS_STEPS = [1, 1.2, 1.6, 2, 2.4, 3.2, 4, 4.8, 6, 8, 10];
+
+/** Round `value` up to an axis maximum that divides evenly into four. */
+export function niceCeil(value: number): number {
+  if (value <= 0) return 4;
+  const magnitude = 10 ** Math.floor(Math.log10(value));
+  const step = AXIS_STEPS.find((candidate) => value <= candidate * magnitude) ?? 10;
+  return step * magnitude;
+}
+
+/** Evenly spaced axis labels from the top value down to zero. */
+export function axisTicks(max: number, count = 5): number[] {
+  return Array.from({ length: count }, (_, index) => (max * (count - 1 - index)) / (count - 1));
+}
+
+/** A colour name for the n-th largest slice of a chart. The long tail ("Other") is always slate. */
+const RANKED_COLORS = ["indigo", "emerald", "amber", "blue", "rose", "violet", "cyan"] as const;
+export const colorForRank = (rank: number): string => RANKED_COLORS[rank % RANKED_COLORS.length];

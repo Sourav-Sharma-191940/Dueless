@@ -2,22 +2,21 @@
 
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
-import { isBackendConfigured, request } from "@/shared/lib/api/client";
-import { clearSession } from "./session";
+import { request } from "@/shared/lib/api/client";
+import { useSessionActions } from "./session";
 
-/** Ends the session, drops cached user data and returns to /login. */
+/** Ends the session on the server, forgets cached data, and returns to /login. */
 export function useSignOut() {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const { signOut } = useSessionActions();
   return useCallback(async () => {
     try {
-      if (isBackendConfigured) await request<null>("/auth/logout", { method: "POST" });
+      await request<null>("/auth/logout", { method: "POST" });
+    } catch {
+      // Already signed out, or the server is unreachable. Either way, leave on this device.
     } finally {
-      // Always clear locally, even if the server call failed.
-      clearSession(true);
-      queryClient.clear();
+      signOut(true);
       router.replace("/login");
     }
-  }, [queryClient, router]);
+  }, [router, signOut]);
 }

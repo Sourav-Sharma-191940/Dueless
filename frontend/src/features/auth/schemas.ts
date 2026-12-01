@@ -20,19 +20,3 @@ export const signupSchema = z
     message: "Passwords don't match.",
   });
 export type SignupValues = z.infer<typeof signupSchema>;
-
-export const forgotSchema = z.object({ email: emailSchema });
-export type ForgotValues = z.infer<typeof forgotSchema>;
-
-export const mobileSchema = z.object({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number."),
-});
-export type MobileValues = z.infer<typeof mobileSchema>;
-
-export const otpSchema = z.object({
-  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code."),
-});
-export type OtpValues = z.infer<typeof otpSchema>;

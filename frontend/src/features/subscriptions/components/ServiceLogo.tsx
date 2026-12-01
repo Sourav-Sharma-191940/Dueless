@@ -1,5 +1,5 @@
 import { cn } from "@/shared/lib/utils";
-import type { Subscription } from "../data";
+import type { Subscription } from "../types";
 
 /** Third-party brand colours live in theme.css (--brand-*); full class names so Tailwind can see them. */
 const brandClass: Record<string, string> = {

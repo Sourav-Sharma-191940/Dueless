@@ -1,64 +1,69 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createTransaction,
   deleteTransaction,
+  fetchCategories,
+  fetchSummary,
   fetchTransactions,
-  type NewTransaction,
+  updateTransaction,
 } from "./api";
-import type { Transaction } from "./data";
+import type { Transaction, TransactionFilters, TransactionInput } from "./types";
 
 export const transactionKeys = {
   all: ["transactions"] as const,
-  list: () => [...transactionKeys.all, "list"] as const,
+  list: (filters: TransactionFilters) => [...transactionKeys.all, "list", filters] as const,
+  summary: (dateFrom: string, dateTo: string) => [...transactionKeys.all, "summary", dateFrom, dateTo] as const,
+  categories: () => [...transactionKeys.all, "categories"] as const,
 };
 
-export function useTransactions() {
+/** One page of transactions. The previous page stays on screen while the next one loads. */
+export function useTransactions(filters: TransactionFilters) {
   return useQuery({
-    queryKey: transactionKeys.list(),
-    queryFn: () => fetchTransactions(),
+    queryKey: transactionKeys.list(filters),
+    queryFn: () => fetchTransactions(filters),
+    placeholderData: keepPreviousData,
   });
 }
 
-function prepend(queryClient: ReturnType<typeof useQueryClient>, tx: Transaction) {
-  queryClient.setQueryData<Transaction[]>(transactionKeys.list(), (current) => [
-    tx,
-    ...(current ?? []),
-  ]);
+export function useTransactionSummary(dateFrom: string, dateTo: string, enabled = true) {
+  return useQuery({
+    queryKey: transactionKeys.summary(dateFrom, dateTo),
+    queryFn: () => fetchSummary(dateFrom, dateTo),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
 }
 
-export function useCreateTransaction() {
+export const useTransactionCategories = () =>
+  useQuery({ queryKey: transactionKeys.categories(), queryFn: fetchCategories });
+
+/** Any change can alter the list, the totals and the category list, so refetch all of them. */
+function useRefreshAfter<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>, silent = false) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: NewTransaction) => createTransaction(input),
-    onSuccess: (created) => prepend(queryClient, created),
+    mutationFn,
+    meta: { silentError: silent },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: transactionKeys.all }),
   });
 }
 
-export function useDuplicateTransaction() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (tx: Transaction) =>
-      createTransaction({
-        description: `${tx.description} (copy)`,
-        category: tx.category,
-        date: tx.date,
-        payment: tx.payment,
-        type: tx.type,
-        amount: tx.amount,
-        notes: tx.notes,
-      }),
-    onSuccess: (created) => prepend(queryClient, created),
-  });
-}
+export const useCreateTransaction = () => useRefreshAfter((input: TransactionInput) => createTransaction(input), true);
 
-export function useDeleteTransaction() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => deleteTransaction(id),
-    onSuccess: (_result, id) => {
-      queryClient.setQueryData<Transaction[]>(transactionKeys.list(), (current) =>
-        (current ?? []).filter((item) => item.id !== id),
-      );
-    },
-  });
-}
+export const useUpdateTransaction = () =>
+  useRefreshAfter(({ id, input }: { id: string; input: TransactionInput }) => updateTransaction(id, input), true);
+
+export const useDeleteTransaction = () => useRefreshAfter((id: string) => deleteTransaction(id));
+
+export const useDuplicateTransaction = () =>
+  useRefreshAfter((tx: Transaction) =>
+    createTransaction({
+      type: tx.type,
+      amount: tx.amount,
+      description: `${tx.description} (copy)`,
+      merchant: tx.merchant,
+      category: tx.category,
+      paymentMethod: tx.paymentMethod,
+      date: tx.date,
+      notes: tx.notes,
+    }),
+  );

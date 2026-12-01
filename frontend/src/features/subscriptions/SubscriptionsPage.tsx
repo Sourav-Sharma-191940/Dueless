@@ -30,38 +30,46 @@ import {
 } from "@/shared/ui/layout";
 import { CellMain, CellStack, DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
 import { exportCsv } from "@/shared/lib/export-csv";
+import { describeDays, formatCurrency, formatDate } from "@/shared/lib/format";
 import {
-  activeStatuses,
-  daysUntil,
-  formatCurrency,
-  monthlyAmount,
+  billingFrequencies,
+  displayStatus,
+  isRunning,
+  statusFilters,
   subscriptionCategories,
-  type Subscription,
-  type SubscriptionStatus,
-} from "./data";
+} from "./constants";
 import {
-  useCreateSubscription,
   useDeleteSubscription,
+  useMarkSubscriptionPaid,
+  useSubscriptionSummary,
   useSubscriptions,
+  useUpcomingRenewals,
   useUpdateSubscription,
 } from "./hooks";
+import type { Subscription, SubscriptionStatus } from "./types";
 import { Select } from "@/shared/ui/Select";
 import { toast } from "@/shared/ui/toast";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { ActionMenu } from "@/shared/ui/ActionMenu";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { StatCard, StatGrid } from "@/shared/ui/StatCard";
+import { ListSkeleton, LoadError } from "@/shared/ui/QueryStates";
 import { ServiceLogo } from "./components/ServiceLogo";
 import { SubscriptionGridCard } from "./components/SubscriptionGridCard";
 import { RenewalCard } from "./components/RenewalCard";
 import { SubscriptionForm } from "./components/SubscriptionForm";
 import { SubscriptionDrawer } from "./components/SubscriptionDrawer";
 
+/** How many upcoming renewals the card at the bottom shows. */
+const UPCOMING_SHOWN = 4;
+
 export function SubscriptionsPage() {
-  const { data: subscriptions = [] } = useSubscriptions();
-  const createSubscription = useCreateSubscription();
+  const { data: subscriptions = [], isPending, isError, refetch } = useSubscriptions();
+  const { data: summary } = useSubscriptionSummary();
+  const { data: upcoming = [] } = useUpcomingRenewals();
   const updateSubscription = useUpdateSubscription();
   const deleteSubscription = useDeleteSubscription();
+  const markPaid = useMarkSubscriptionPaid();
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All categories");
@@ -82,111 +90,66 @@ export function SubscriptionsPage() {
       (item) =>
         `${item.name} ${item.plan} ${item.category}`.toLowerCase().includes(query.toLowerCase()) &&
         (category === "All categories" || item.category === category) &&
-        (status === "All statuses" || item.status === status) &&
+        (status === "All statuses" ||
+          (status === "Expiring soon" ? item.expiringSoon : item.status === status)) &&
         (frequency === "All frequencies" || item.frequency === frequency),
     );
     if (sort === "Amount: high to low") return [...filtered].sort((a, b) => b.amount - a.amount);
     if (sort === "Name") return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-    return [...filtered].sort((a, b) => a.renewalISO.localeCompare(b.renewalISO));
+    return [...filtered].sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
   }, [subscriptions, query, category, status, frequency, sort]);
-
-  const upcoming = subscriptions
-    .filter((item) => activeStatuses.includes(item.status))
-    .sort((a, b) => a.renewalISO.localeCompare(b.renewalISO))
-    .slice(0, 4);
-
-  const monthly = subscriptions
-    .filter((item) => item.status !== "Cancelled")
-    .reduce((sum, item) => sum + monthlyAmount(item), 0);
-
-  const activeCount = subscriptions.filter((item) => activeStatuses.includes(item.status)).length;
-  const pausedCount = subscriptions.filter((item) => item.status === "Paused").length;
-
-  const next30Days = subscriptions
-    .filter((item) => activeStatuses.includes(item.status))
-    .reduce((sum, item) => sum + (daysUntil(item.renewalISO) <= 30 ? item.amount : 0), 0);
 
   const spendingView =
     period === "Annual projection"
-      ? {
-          value: formatCurrency(Math.round(monthly * 12)),
-          detail: "Projected cost across the next 12 months",
-        }
+      ? { value: summary?.annualProjection, detail: "Projected cost across the next 12 months" }
       : period === "Next 30 days"
-        ? {
-            value: formatCurrency(next30Days),
-            detail: "Renewals charging within the next 30 days",
-          }
-        : {
-            value: formatCurrency(Math.round(monthly)),
-            detail: "Estimated recurring cost each month",
-          };
+        ? { value: summary?.next30Days, detail: "Renewals charging within the next 30 days" }
+        : { value: summary?.monthlyEstimate, detail: "Estimated recurring cost each month" };
+  const money = (value: number | undefined) => (value === undefined ? "—" : formatCurrency(Math.round(value)));
 
-  const save = (item: Subscription) => {
-    const exists = subscriptions.some((entry) => entry.id === item.id);
-    if (exists) {
-      updateSubscription.mutate(item);
-    } else {
-      const { id: _id, ...rest } = item;
-      void _id;
-      createSubscription.mutate(rest);
-    }
-    setFormItem(null);
-    setSelected(null);
-    toast.success(exists ? "Subscription updated" : "Subscription added successfully");
-  };
-
-  const updateStatus = (item: Subscription, next: SubscriptionStatus) => {
-    updateSubscription.mutate({ ...item, status: next });
-    setSelected(null);
-    toast.success(
-      next === "Paused"
-        ? "Subscription paused"
-        : next === "Active"
-          ? "Subscription resumed"
-          : "Subscription cancelled",
+  const changeStatus = (item: Subscription, next: SubscriptionStatus, message: string) => {
+    updateSubscription.mutate(
+      { id: item.id, input: { status: next } },
+      { onSuccess: () => toast.success(message) },
     );
+    setSelected(null);
   };
 
-  const markPaid = (item: Subscription) => {
+  const pay = (item: Subscription) => {
+    markPaid.mutate(
+      { id: item.id, renewalDate: item.renewalDate },
+      { onSuccess: () => toast.success(`${item.name} renewal marked as paid`) },
+    );
     setSelected(null);
-    toast.success(`${item.name} renewal marked as paid`);
   };
 
   const confirm = () => {
     if (!confirming) return;
-    if (confirming.action === "delete") {
-      deleteSubscription.mutate(confirming.item.id);
-      toast.success("Subscription deleted");
+    const { item, action } = confirming;
+    const done = { onSettled: () => setConfirming(null) };
+    if (action === "delete") {
+      deleteSubscription.mutate(item.id, { ...done, onSuccess: () => toast.success("Subscription deleted") });
     } else {
-      updateSubscription.mutate({ ...confirming.item, status: "Cancelled" });
-      toast.success("Subscription cancelled");
+      updateSubscription.mutate(
+        { id: item.id, input: { status: "Cancelled" } },
+        { ...done, onSuccess: () => toast.success("Subscription cancelled") },
+      );
     }
-    setConfirming(null);
     setSelected(null);
   };
 
   const exportData = () =>
     exportCsv("personal-command-center-subscriptions", [
-      [
-        "Subscription",
-        "Category",
-        "Plan",
-        "Amount",
-        "Frequency",
-        "Renewal",
-        "Payment method",
-        "Status",
-      ],
+      ["Subscription", "Category", "Plan", "Amount", "Frequency", "Renewal", "Payment method", "Status"],
       ...visible.map((item) => [
         item.name,
         item.category,
         item.plan,
         String(item.amount),
         item.frequency,
-        item.renewal,
-        item.payment,
-        item.status,
+        formatDate(item.renewalDate),
+        item.paymentMethod,
+        displayStatus(item),
       ]),
     ]);
 
@@ -233,29 +196,29 @@ export function SubscriptionsPage() {
         <StatCard
           icon={WalletCards}
           label="Spending"
-          value={spendingView.value}
+          value={money(spendingView.value)}
           detail={spendingView.detail}
           tone="indigo"
         />
         <StatCard
           icon={CreditCard}
           label="Annual spending"
-          value={formatCurrency(Math.round(monthly * 12))}
+          value={money(summary?.annualProjection)}
           detail="Projected cost across 12 months"
           tone="emerald"
         />
         <StatCard
           icon={CalendarClock}
           label="Upcoming renewals"
-          value={`${upcoming.length} renewals`}
-          detail="Payments due within the next 30 days"
+          value={summary ? `${summary.upcomingCount} ${summary.upcomingCount === 1 ? "renewal" : "renewals"}` : "—"}
+          detail={`Payments due within the next ${summary?.windowDays ?? 30} days`}
           tone="amber"
         />
         <StatCard
           icon={RefreshCw}
           label="Active subscriptions"
-          value={String(activeCount)}
-          detail={`${pausedCount} paused subscription`}
+          value={summary ? String(summary.activeCount) : "—"}
+          detail={summary ? `${summary.pausedCount} paused ${summary.pausedCount === 1 ? "subscription" : "subscriptions"}` : ""}
           tone="slate"
         />
       </StatGrid>
@@ -282,18 +245,15 @@ export function SubscriptionsPage() {
             </Select>
             <Select value={status} onChange={setStatus} label="Filter by status">
               <option>All statuses</option>
-              <option>Active</option>
-              <option>Trial</option>
-              <option>Paused</option>
-              <option>Cancelled</option>
-              <option>Expiring soon</option>
+              {statusFilters.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
             </Select>
             <Select value={frequency} onChange={setFrequency} label="Filter by frequency">
               <option>All frequencies</option>
-              <option>Weekly</option>
-              <option>Monthly</option>
-              <option>Quarterly</option>
-              <option>Yearly</option>
+              {billingFrequencies.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
             </Select>
             <Select value={sort} onChange={setSort} label="Sort subscriptions">
               <option>Next renewal</option>
@@ -305,7 +265,12 @@ export function SubscriptionsPage() {
             </div>
           </ToolbarFilters>
         </Toolbar>
-        {visible.length === 0 ? (
+
+        {isPending ? (
+          <ListSkeleton label="Loading subscriptions" />
+        ) : isError ? (
+          <LoadError what="subscriptions" onRetry={() => void refetch()} />
+        ) : visible.length === 0 ? (
           subscriptions.length ? (
             <EmptyState
               icon={Search}
@@ -358,11 +323,7 @@ export function SubscriptionsPage() {
                   className="outline-none focus-visible:bg-muted"
                 >
                   <TD primary>
-                    <CellMain
-                      icon={<ServiceLogo item={item} small />}
-                      title={item.name}
-                      subtitle={item.plan}
-                    />
+                    <CellMain icon={<ServiceLogo item={item} small />} title={item.name} subtitle={item.plan} />
                   </TD>
                   <TD label="Category">
                     <Badge tone="slate">{item.category}</Badge>
@@ -372,35 +333,38 @@ export function SubscriptionsPage() {
                   </TD>
                   <TD label="Next renewal">
                     <CellStack
-                      primary={item.renewal}
-                      secondary={item.id < 5 ? `In ${item.id * 4} days` : "Scheduled"}
+                      primary={formatDate(item.renewalDate)}
+                      secondary={isRunning(item) ? describeDays(item.renewalInDays) : "Not renewing"}
                     />
                   </TD>
-                  <TD label="Payment">{item.payment}</TD>
+                  <TD label="Payment">{item.paymentMethod || "—"}</TD>
                   <TD label="Status">
-                    <StatusBadge status={item.status} />
+                    <StatusBadge status={displayStatus(item)} />
                   </TD>
                   <TD actions>
                     <ActionMenu
                       label={`Actions for ${item.name}`}
                       items={[
-                        {
-                          label: "View details",
-                          icon: ExternalLink,
-                          onSelect: () => setSelected(item),
-                        },
-                        {
-                          label: "Edit subscription",
-                          icon: Pencil,
-                          onSelect: () => openEdit(item),
-                        },
-                        { label: "Mark as paid", icon: Check, onSelect: () => markPaid(item) },
-                        {
-                          label: item.status === "Paused" ? "Resume" : "Pause",
-                          icon: item.status === "Paused" ? CirclePlay : CirclePause,
-                          onSelect: () =>
-                            updateStatus(item, item.status === "Paused" ? "Active" : "Paused"),
-                        },
+                        { label: "View details", icon: ExternalLink, onSelect: () => setSelected(item) },
+                        { label: "Edit subscription", icon: Pencil, onSelect: () => openEdit(item) },
+                        ...(isRunning(item)
+                          ? [{ label: "Mark as paid", icon: Check, onSelect: () => pay(item) }]
+                          : []),
+                        ...(item.status === "Cancelled"
+                          ? []
+                          : [
+                              item.status === "Paused"
+                                ? {
+                                    label: "Resume",
+                                    icon: CirclePlay,
+                                    onSelect: () => changeStatus(item, "Active", "Subscription resumed"),
+                                  }
+                                : {
+                                    label: "Pause",
+                                    icon: CirclePause,
+                                    onSelect: () => changeStatus(item, "Paused", "Subscription paused"),
+                                  },
+                            ]),
                         {
                           label: "Delete subscription",
                           icon: Trash2,
@@ -427,8 +391,7 @@ export function SubscriptionsPage() {
       <Card className="overflow-hidden">
         <CardHeader
           title="Upcoming Renewals"
-          subtitle="Payments expected within the next 30 days."
-          action={<Button variant="ghost">View all</Button>}
+          subtitle={`Payments expected within the next ${summary?.windowDays ?? 30} days.`}
         />
         {upcoming.length === 0 ? (
           <EmptyState
@@ -439,12 +402,12 @@ export function SubscriptionsPage() {
           />
         ) : (
           <div className="grid grid-cols-1 gap-3 border-t border-border p-2.5 sm:p-4 sm:pt-3.5 lg:grid-cols-2">
-            {upcoming.map((item, index) => (
+            {upcoming.slice(0, UPCOMING_SHOWN).map((item) => (
               <RenewalCard
                 key={item.id}
                 item={item}
-                urgent={index < 2}
-                dueLabel={index < 2 ? `In ${4 + index * 2} days` : "Later this month"}
+                urgent={item.expiringSoon}
+                dueLabel={describeDays(item.renewalInDays)}
                 onView={() => setSelected(item)}
               />
             ))}
@@ -456,7 +419,10 @@ export function SubscriptionsPage() {
         <SubscriptionForm
           item={formItem === "new" ? undefined : formItem}
           onClose={() => setFormItem(null)}
-          onSave={save}
+          onSaved={(_saved, created) => {
+            setFormItem(null);
+            toast.success(created ? "Subscription added successfully" : "Subscription updated");
+          }}
         />
       )}
       {selected && (
@@ -464,9 +430,11 @@ export function SubscriptionsPage() {
           item={selected}
           onClose={() => setSelected(null)}
           onEdit={() => openEdit(selected)}
-          onPaid={() => markPaid(selected)}
+          onPaid={() => pay(selected)}
           onTogglePause={() =>
-            updateStatus(selected, selected.status === "Paused" ? "Active" : "Paused")
+            selected.status === "Paused"
+              ? changeStatus(selected, "Active", "Subscription resumed")
+              : changeStatus(selected, "Paused", "Subscription paused")
           }
           onCancel={() => setConfirming({ item: selected, action: "cancel" })}
           onDelete={() => setConfirming({ item: selected, action: "delete" })}
@@ -484,9 +452,7 @@ export function SubscriptionsPage() {
               ? "This subscription and its tracking history will be permanently removed. This action cannot be undone."
               : "Future renewals will no longer be tracked as active. You can keep the record for reference."
           }
-          confirmLabel={
-            confirming.action === "delete" ? "Delete subscription" : "Cancel subscription"
-          }
+          confirmLabel={confirming.action === "delete" ? "Delete subscription" : "Cancel subscription"}
           cancelLabel="Keep subscription"
           icon={confirming.action === "delete" ? undefined : <CirclePause size="1.25rem" />}
           onCancel={() => setConfirming(null)}

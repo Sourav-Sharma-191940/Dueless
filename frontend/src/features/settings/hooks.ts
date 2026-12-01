@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCurrentUser, writeSession, type SessionUser } from "@/shared/auth/session";
+import { useCurrentUser, useSessionActions, type SessionUser } from "@/shared/auth/session";
 import {
   changePassword,
   deleteAccount,
@@ -33,10 +33,11 @@ export function useUpdateSettings() {
 
 export function useUpdateProfile() {
   const user = useCurrentUser();
+  const { updateUser } = useSessionActions();
   return useMutation({
     mutationFn: (input: ProfileInput) => updateProfile(user, input),
     meta: inlineError,
-    onSuccess: (updated: SessionUser) => writeSession(updated),
+    onSuccess: (updated: SessionUser) => updateUser(updated),
   });
 }
 

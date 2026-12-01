@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/shared/ui/primitives";
 import { Field, FormGrid, Input, PasswordInput } from "@/shared/ui/form";
+import { applyApiError } from "@/shared/lib/api/form-errors";
 import { useLogin } from "../hooks";
 import { loginSchema, type LoginValues } from "../schemas";
 
@@ -19,7 +19,7 @@ export function EmailLoginForm() {
 
   const onSubmit = (values: LoginValues) =>
     login.mutate(values, {
-      onError: (error) => setError("root", { message: error.message || "Couldn't sign you in. Try again." }),
+      onError: (error) => applyApiError(error, setError, ["email"], "Couldn't sign you in. Try again."),
     });
 
   return (
@@ -42,9 +42,6 @@ export function EmailLoginForm() {
             {...register("password")}
           />
         </Field>
-        <Link href="/forgot-password" className="justify-self-end text-xs font-semibold">
-          Forgot password?
-        </Link>
         {errors.root && (
           <p role="alert" className="rounded-sm bg-destructive-soft p-2.5 text-xs text-destructive">
             {errors.root.message}

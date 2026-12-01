@@ -3,8 +3,8 @@ import { EmptyState } from "@/shared/ui/layout";
 import { Skeleton } from "@/shared/ui/Skeleton";
 import { formatCompactCurrency, formatCurrency } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
-import type { MonthlyFlow } from "../data";
-import { axisTicks, niceCeil } from "../metrics";
+import type { MonthlyFlow } from "../types";
+import { axisTicks, niceCeil } from "@/shared/lib/chart";
 
 export const flowSeries = [
   { key: "income", label: "Income", className: "bg-primary-accent" },

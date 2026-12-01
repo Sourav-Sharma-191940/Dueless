@@ -5,7 +5,7 @@ import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { cn } from "@/shared/lib/utils";
 import { formatCurrency, formatDate } from "@/shared/lib/format";
 import { CalendarCheck } from "lucide-react";
-import { billDays, type Bill } from "../data";
+import type { Bill } from "../types";
 import { BillIcon } from "./BillIcon";
 
 function daysLabel(days: number) {
@@ -45,8 +45,8 @@ export function UpcomingPayments({ bills, onOpen }: { bills: Bill[]; onOpen: (bi
               </span>
               <span className="col-span-full flex items-end justify-between gap-2 border-t border-border pt-2">
                 <span className="flex flex-col gap-0.75">
-                  <strong className="text-xs text-foreground">{formatDate(bill.dueISO)}</strong>
-                  <small className="text-3xs text-subtle-foreground">{daysLabel(billDays(bill))}</small>
+                  <strong className="text-xs text-foreground">{formatDate(bill.dueDate)}</strong>
+                  <small className="text-3xs text-subtle-foreground">{daysLabel(bill.daysUntilDue)}</small>
                 </span>
                 <span className="flex flex-col items-end gap-1">
                   <strong className="text-xs text-foreground">{formatCurrency(bill.amount)}</strong>

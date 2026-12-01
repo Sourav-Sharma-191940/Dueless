@@ -3,7 +3,7 @@ import { ArrowRight, CreditCard, Landmark, RefreshCw, type LucideIcon } from "lu
 import { Button, Card, IconTile, type Tone } from "@/shared/ui/primitives";
 import { CardHeader } from "@/shared/ui/PageHeader";
 import { formatCurrency } from "@/shared/lib/format";
-import type { AnalyticsReport } from "../data";
+import type { AnalyticsReport } from "../types";
 
 function CommitmentCard({
   icon: Icon,

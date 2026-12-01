@@ -4,15 +4,20 @@ import { Download, Eye, FileText, Pencil, Trash2 } from "lucide-react";
 import { Badge, Button, IconTile } from "@/shared/ui/primitives";
 import { DetailsDrawer } from "@/shared/ui/DetailsDrawer";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
-import type { DocumentRecord } from "../data";
+import { formatDate } from "@/shared/lib/format";
+import { documentFileUrl } from "../api";
+import { addedOn, formatBytes, providerLabel } from "../constants";
+import type { DocumentRecord } from "../types";
 
 export function DocumentDrawer({
   record,
   onClose,
+  onEdit,
   onDelete,
 }: {
   record: DocumentRecord;
   onClose: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   return (
@@ -24,6 +29,7 @@ export function DocumentDrawer({
         </IconTile>
       }
       title={record.name}
+      subtitle={record.originalFilename}
       badges={
         <>
           <Badge tone="indigo">{record.category}</Badge>
@@ -32,25 +38,23 @@ export function DocumentDrawer({
       }
       detailsTitle="Document information"
       details={[
-        { label: "File", value: `${record.type} · ${record.size}` },
-        { label: "Uploaded", value: record.added },
-        { label: "Expiry date", value: record.expiry },
-        {
-          label: "Reminder",
-          value: record.expiry === "Not Applicable" ? "Not enabled" : "30 days before expiry",
-        },
+        { label: "File", value: `${record.fileType} · ${formatBytes(record.sizeBytes)}` },
+        { label: "Uploaded", value: addedOn(record.createdAt) },
+        { label: "Expiry date", value: record.expiresOn ? formatDate(record.expiresOn) : "Does not expire" },
+        { label: "Stored in", value: providerLabel[record.storageProvider] },
+        ...(record.loanName ? [{ label: "Loan", value: record.loanName }] : []),
       ]}
-      notes={record.notes}
+      notes={record.notes || "No notes added."}
       onClose={onClose}
       actions={
         <>
-          <Button>
+          <Button onClick={() => window.open(documentFileUrl(record.id), "_blank", "noopener")}>
             <Download size="1rem" />
             Download
           </Button>
-          <Button variant="secondary">
+          <Button variant="secondary" onClick={onEdit}>
             <Pencil size="0.9375rem" />
-            Edit metadata
+            Edit details
           </Button>
           <Button variant="danger-ghost" onClick={onDelete}>
             <Trash2 size="0.9375rem" />
@@ -61,9 +65,15 @@ export function DocumentDrawer({
     >
       <div className="mt-5 flex min-h-44.5 flex-col items-center justify-center rounded-lg border border-dashed border-border-strong bg-muted text-primary-accent">
         <FileText size="2.625rem" />
-        <strong className="mt-2.25 text-sm text-foreground">{record.type} document</strong>
-        <small className="mt-0.75 mb-2.75 text-2xs text-subtle-foreground">Secure preview is available</small>
-        <Button variant="secondary">
+        <strong className="mt-2.25 text-sm text-foreground">{record.fileType} document</strong>
+        <small className="mt-0.75 mb-2.75 max-w-60 text-center text-2xs text-subtle-foreground">
+          {record.canPreview ? "Opens in a new tab" : "This file type is downloaded rather than previewed"}
+        </small>
+        <Button
+          variant="secondary"
+          disabled={!record.canPreview}
+          onClick={() => window.open(documentFileUrl(record.id, true), "_blank", "noopener")}
+        >
           <Eye size="0.9375rem" />
           Preview file
         </Button>

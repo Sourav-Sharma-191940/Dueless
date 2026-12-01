@@ -1,6 +1,6 @@
 import { Bell, CreditCard, FileText, Landmark, RefreshCw, User, type LucideIcon } from "lucide-react";
 import { IconTile, type Tone } from "@/shared/ui/primitives";
-import type { Priority } from "../data";
+import type { Priority } from "../types";
 
 const categoryStyle: Record<string, { icon: LucideIcon; tone: Tone }> = {
   "Bills & Payments": { icon: CreditCard, tone: "amber" },

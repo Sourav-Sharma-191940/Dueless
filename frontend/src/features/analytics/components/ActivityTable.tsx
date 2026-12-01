@@ -6,7 +6,7 @@ import { EmptyState } from "@/shared/ui/layout";
 import { CellMain, DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
 import { formatCurrency, formatDate } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
-import type { Activity } from "../data";
+import type { Activity } from "../types";
 
 export function ActivityTable({ items }: { items: Activity[] | null }) {
   return (
@@ -58,7 +58,7 @@ export function ActivityTable({ items }: { items: Activity[] | null }) {
                   <TD label="Category">
                     <Badge>{item.category}</Badge>
                   </TD>
-                  <TD label="Date">{formatDate(item.dateISO)}</TD>
+                  <TD label="Date">{formatDate(item.date)}</TD>
                   <TD label="Type">
                     <Badge tone={income ? "emerald" : "slate"}>{item.type}</Badge>
                   </TD>

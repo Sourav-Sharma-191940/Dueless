@@ -4,17 +4,17 @@ import { useMemo, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  CalendarDays,
-  ChevronDown,
   Copy,
   Download,
   Eye,
   Pencil,
   Plus,
   ReceiptText,
+  RotateCw,
   Search,
   Trash2,
   TrendingDown,
+  TrendingUp,
   WalletCards,
 } from "lucide-react";
 import { Badge, Button, Card, IconTile, SectionHeader } from "@/shared/ui/primitives";
@@ -22,101 +22,206 @@ import { CardHeader, PageHeader, PeriodRow } from "@/shared/ui/PageHeader";
 import { EmptyState, PageStack, SearchInput, TableFooter, Toolbar, ToolbarFilters } from "@/shared/ui/layout";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { CellMain, DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
-import { cn } from "@/shared/lib/utils";
-import { exportCsv } from "@/shared/lib/export-csv";
-import { formatCurrency, periods, type Transaction } from "./data";
-import {
-  useCreateTransaction,
-  useDeleteTransaction,
-  useDuplicateTransaction,
-  useTransactions,
-} from "./hooks";
 import { StatCard, StatGrid } from "@/shared/ui/StatCard";
 import { Select } from "@/shared/ui/Select";
+import { Input } from "@/shared/ui/form";
 import { toast } from "@/shared/ui/toast";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { ActionMenu } from "@/shared/ui/ActionMenu";
+import { cn } from "@/shared/lib/utils";
+import { exportCsv } from "@/shared/lib/export-csv";
+import { formatCurrency, formatDate, percentChange } from "@/shared/lib/format";
+import {
+  OVERVIEW_PERIODS,
+  customRangeProblem,
+  periodRange,
+  type DateRange,
+  type OverviewPeriod,
+} from "@/shared/lib/period";
+import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
+import { fetchAllTransactions } from "./api";
+import {
+  ALL_CATEGORIES,
+  ALL_METHODS,
+  ALL_TYPES,
+  paymentMethods,
+  sortOptions,
+  type SortLabel,
+} from "./constants";
+import {
+  useDeleteTransaction,
+  useDuplicateTransaction,
+  useTransactionCategories,
+  useTransactionSummary,
+  useTransactions,
+} from "./hooks";
+import type { Transaction, TransactionFilters, TransactionType } from "./types";
 import { TrendChart } from "./components/TrendChart";
 import { CategoryDonut } from "./components/CategoryDonut";
-import { AddTransactionModal } from "./components/AddTransactionModal";
+import { TransactionFormModal } from "./components/TransactionFormModal";
 import { TransactionDrawer } from "./components/TransactionDrawer";
 
-export function ExpensesPage() {
-  const { data: transactions = [], isLoading } = useTransactions();
-  const createTransaction = useCreateTransaction();
-  const duplicateTransaction = useDuplicateTransaction();
-  const deleteTransaction = useDeleteTransaction();
+const PAGE_SIZE = 10;
+const CUSTOM = "Custom range";
+type Period = OverviewPeriod | typeof CUSTOM;
+const PERIOD_CHOICES: readonly Period[] = [...OVERVIEW_PERIODS, CUSTOM];
 
-  const [period, setPeriod] = useState("This month");
+/** "8.2% lower than the previous period" for a stat card, or a plain note when there is no history. */
+function compareText(current: number, previous: number): { text: string; lower: boolean } {
+  const change = percentChange(current, previous);
+  if (change === null) return { text: "No data for the previous period", lower: false };
+  if (change === 0) return { text: "Same as the previous period", lower: false };
+  return {
+    text: `${Math.abs(change)}% ${change < 0 ? "lower" : "higher"} than the previous period`,
+    lower: change < 0,
+  };
+}
+
+export function ExpensesPage() {
+  const [period, setPeriod] = useState<Period>("This month");
+  const [custom, setCustom] = useState<DateRange>({ dateFrom: "", dateTo: "" });
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All categories");
-  const [type, setType] = useState("All types");
-  const [payment, setPayment] = useState("All methods");
-  const [sort, setSort] = useState("Newest first");
-  const [modalOpen, setModalOpen] = useState(false);
+  const [category, setCategory] = useState(ALL_CATEGORIES);
+  const [type, setType] = useState(ALL_TYPES);
+  const [method, setMethod] = useState(ALL_METHODS);
+  const [sort, setSort] = useState<SortLabel>("Newest first");
+  const [page, setPage] = useState(1);
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Transaction | null>(null);
   const [selected, setSelected] = useState<Transaction | null>(null);
   const [deleting, setDeleting] = useState<Transaction | null>(null);
-  const [periodLoading, setPeriodLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
-  const loading = isLoading || periodLoading;
+  const customProblem = period === CUSTOM ? customRangeProblem(custom) : null;
+  const range: DateRange = period === CUSTOM ? custom : periodRange(period);
+  const rangeReady = !customProblem;
 
-  const visible = useMemo(() => {
-    const filtered = transactions.filter((item) => {
-      const text = `${item.description} ${item.merchant} ${item.category}`.toLowerCase();
-      return (
-        text.includes(query.toLowerCase()) &&
-        (category === "All categories" || item.category === category) &&
-        (type === "All types" || item.type === type) &&
-        (payment === "All methods" || item.payment === payment)
-      );
-    });
-    if (sort === "Oldest first") return [...filtered].reverse();
-    if (sort === "Amount: high to low") return [...filtered].sort((a, b) => b.amount - a.amount);
-    return filtered;
-  }, [category, payment, query, sort, transactions, type]);
-
-  const changePeriod = (value: string) => {
-    setPeriod(value);
-    setPeriodLoading(true);
-    window.setTimeout(() => setPeriodLoading(false), 550);
+  const search = useDebouncedValue(query.trim());
+  const filters: TransactionFilters = {
+    search: search || undefined,
+    type: type === ALL_TYPES ? undefined : (type as TransactionType),
+    category: category === ALL_CATEGORIES ? undefined : category,
+    paymentMethod: method === ALL_METHODS ? undefined : method,
+    dateFrom: range.dateFrom,
+    dateTo: range.dateTo,
+    ordering: sortOptions[sort],
   };
 
-  const saveTransaction = (input: Parameters<typeof createTransaction.mutate>[0]) => {
-    createTransaction.mutate(input);
-    setModalOpen(false);
-    toast.success("Transaction added successfully");
+  const list = useTransactions({ ...filters, page, pageSize: PAGE_SIZE });
+  const summary = useTransactionSummary(range.dateFrom, range.dateTo, rangeReady);
+  const categories = useTransactionCategories();
+  const duplicate = useDuplicateTransaction();
+  const remove = useDeleteTransaction();
+
+  const rows = list.data?.rows ?? [];
+  const pagination = list.data?.pagination;
+  const totals = summary.data;
+  const hasFilters = Boolean(search) || category !== ALL_CATEGORIES || type !== ALL_TYPES || method !== ALL_METHODS;
+
+  const expenseCompare = totals ? compareText(totals.totalExpenses, totals.previous.totalExpenses) : null;
+  const incomeCompare = totals ? compareText(totals.totalIncome, totals.previous.totalIncome) : null;
+  const expenseChange = totals ? percentChange(totals.totalExpenses, totals.previous.totalExpenses) : null;
+
+  /** Changing a filter always returns to the first page. */
+  const filterSetter =
+    <T,>(setter: (value: T) => void) =>
+    (value: T) => {
+      setter(value);
+      setPage(1);
+    };
+
+  const clearFilters = () => {
+    setQuery("");
+    setCategory(ALL_CATEGORIES);
+    setType(ALL_TYPES);
+    setMethod(ALL_METHODS);
+    setPage(1);
   };
 
-  const onDuplicate = (transaction: Transaction) => {
-    duplicateTransaction.mutate(transaction);
-    toast.success("Transaction duplicated");
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAllTransactions(filters);
+      exportCsv("personal-command-center-expenses", [
+        ["Description", "Merchant", "Category", "Date", "Payment Method", "Type", "Amount", "Notes"],
+        ...all.map((item) => [
+          item.description,
+          item.merchant,
+          item.category,
+          item.date,
+          item.paymentMethod,
+          item.type,
+          item.amount,
+          item.notes,
+        ]),
+      ]);
+    } catch {
+      toast.error("Couldn't export your transactions", { description: "Check your connection and try again." });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const confirmDelete = () => {
-    if (deleting) deleteTransaction.mutate(deleting.id);
+    if (!deleting) return;
+    remove.mutate(deleting.id, { onSuccess: () => toast.success("Transaction deleted") });
     setDeleting(null);
-    toast.success("Transaction deleted");
   };
 
-  const exportTransactions = () =>
-    exportCsv("personal-command-center-expenses", [
-      ["Description", "Category", "Date", "Payment Method", "Type", "Amount"],
-      ...visible.map((item) => [
-        item.description,
-        item.category,
-        item.date,
-        item.payment,
-        item.type,
-        String(item.amount),
-      ]),
-    ]);
+  const onDuplicate = (transaction: Transaction) =>
+    duplicate.mutate(transaction, { onSuccess: () => toast.success("Transaction duplicated") });
 
-  const resetFilters = () => {
-    setQuery("");
-    setCategory("All categories");
-    setType("All types");
-    setPayment("All methods");
-  };
+  const periodLabel = period === CUSTOM ? "in this range" : period.toLowerCase();
+  const loadingList = list.isPending;
+  const noRowsAtAll = !loadingList && !list.isError && rows.length === 0;
+
+  const periodControls = useMemo(
+    () => (
+      <>
+        <Select
+          value={period}
+          onChange={(value) => {
+            setPeriod(value as Period);
+            setPage(1);
+          }}
+          label="Select overview period"
+        >
+          {PERIOD_CHOICES.map((item) => (
+            <option key={item}>{item}</option>
+          ))}
+        </Select>
+        {period === CUSTOM && (
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Input
+              type="date"
+              aria-label="Start date"
+              value={custom.dateFrom}
+              max={custom.dateTo || undefined}
+              onChange={(event) => {
+                setCustom((current) => ({ ...current, dateFrom: event.target.value }));
+                setPage(1);
+              }}
+              className="h-8.5 w-37 text-2xs"
+            />
+            <span className="text-2xs">to</span>
+            <Input
+              type="date"
+              aria-label="End date"
+              value={custom.dateTo}
+              min={custom.dateFrom || undefined}
+              onChange={(event) => {
+                setCustom((current) => ({ ...current, dateTo: event.target.value }));
+                setPage(1);
+              }}
+              className="h-8.5 w-37 text-2xs"
+            />
+          </span>
+        )}
+      </>
+    ),
+    [period, custom],
+  );
 
   return (
     <PageStack>
@@ -125,11 +230,11 @@ export function ExpensesPage() {
         subtitle="Track your spending, manage income, and understand where your money goes."
         actions={
           <>
-            <Button variant="secondary" onClick={exportTransactions}>
+            <Button variant="secondary" onClick={() => void exportAll()} disabled={exporting || !rangeReady}>
               <Download size="1rem" />
-              Export
+              {exporting ? "Exporting..." : "Export"}
             </Button>
-            <Button onClick={() => setModalOpen(true)}>
+            <Button onClick={() => setFormOpen(true)}>
               <Plus size="1rem" />
               Add transaction
             </Button>
@@ -137,41 +242,40 @@ export function ExpensesPage() {
         }
       />
 
-      <PeriodRow label="Overview for">
-        <Select value={period} onChange={changePeriod} label="Select overview period">
-          {periods.map((item) => (
-            <option key={item}>{item}</option>
-          ))}
-        </Select>
-      </PeriodRow>
+      <PeriodRow label="Overview for">{periodControls}</PeriodRow>
+      {customProblem && period === CUSTOM && custom.dateFrom && custom.dateTo && (
+        <p role="alert" className="text-xs text-destructive">
+          {customProblem}
+        </p>
+      )}
 
       <StatGrid>
         <StatCard
           icon={ArrowDownRight}
           label="Total expenses"
-          value="₹67,240"
-          detail="8.2% lower than last month"
+          value={totals ? formatCurrency(totals.totalExpenses) : "—"}
+          detail={expenseCompare?.text ?? "Loading..."}
           tone="indigo"
-          trend="good"
+          trend={expenseCompare?.lower ? "good" : undefined}
         />
         <StatCard
           icon={ArrowUpRight}
           label="Total income"
-          value="₹1,42,000"
-          detail="5.4% higher than last month"
+          value={totals ? formatCurrency(totals.totalIncome) : "—"}
+          detail={incomeCompare?.text ?? "Loading..."}
           tone="emerald"
         />
         <StatCard
           icon={WalletCards}
           label="Net savings"
-          value="₹74,760"
+          value={totals ? formatCurrency(totals.netSavings) : "—"}
           detail="Income minus expenses"
           tone="amber"
         />
         <StatCard
           icon={ReceiptText}
           label="Transactions"
-          value="32 transactions"
+          value={totals ? `${totals.transactionCount} ${totals.transactionCount === 1 ? "transaction" : "transactions"}` : "—"}
           detail="Across all payment methods"
           tone="slate"
         />
@@ -179,33 +283,20 @@ export function ExpensesPage() {
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 *:min-w-0 lg:grid-cols-[minmax(0,1.25fr)_minmax(22.8125rem,0.75fr)]">
         <Card className="p-3.5 sm:min-h-82.5 sm:p-4.5 lg:min-h-86.5">
-          <SectionHeader
-            title="Spending trend"
-            subtitle="Track how your expenses change over time."
-            action={
-              <Select
-                value={period}
-                onChange={changePeriod}
-                label="Select chart period"
-                className="max-xs:hidden"
-              >
-                {periods
-                  .filter((item) => item !== "Custom range")
-                  .map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-              </Select>
-            }
-          />
+          <SectionHeader title="Spending trend" subtitle="Track how your expenses change over time." />
           <div className="mt-2 flex min-h-11.75 items-center gap-2.25">
             <div className="flex flex-col gap-0.5">
-              <strong className="text-3xl tracking-tight">₹67,240</strong>
+              <strong className="text-3xl tracking-tight">
+                {totals ? formatCurrency(totals.totalExpenses) : "—"}
+              </strong>
               <span className="text-3xs text-subtle-foreground">This period</span>
             </div>
-            <Badge tone="emerald">
-              <TrendingDown size="0.8125rem" />
-              8.2%
-            </Badge>
+            {expenseChange !== null && expenseChange !== 0 && (
+              <Badge tone={expenseChange < 0 ? "emerald" : "rose"}>
+                {expenseChange < 0 ? <TrendingDown size="0.8125rem" /> : <TrendingUp size="0.8125rem" />}
+                {Math.abs(expenseChange)}%
+              </Badge>
+            )}
             <div className="ml-auto flex items-center gap-3 text-3xs text-subtle-foreground max-sm:hidden">
               <span className="flex items-center gap-1.25">
                 <i aria-hidden className="w-3.25 border-t-2 border-primary-accent" />
@@ -217,58 +308,62 @@ export function ExpensesPage() {
               </span>
             </div>
           </div>
-          <TrendChart />
+          {totals ? (
+            <TrendChart trend={totals.trend} granularity={totals.granularity} />
+          ) : (
+            <div role="status" aria-label="Loading chart" className="mt-2.5 h-47.5 animate-pulse rounded-sm bg-secondary sm:h-55" />
+          )}
         </Card>
         <Card className="p-3.5 sm:min-h-82.5 sm:p-4.5 lg:min-h-86.5">
-          <SectionHeader title="Spending by category" subtitle="Where your money went this month." />
-          <CategoryDonut />
+          <SectionHeader title="Spending by category" subtitle={`Where your money went ${periodLabel}.`} />
+          {totals ? (
+            <CategoryDonut items={totals.byCategory} />
+          ) : (
+            <div role="status" aria-label="Loading chart" className="mt-4 h-45 animate-pulse rounded-sm bg-secondary" />
+          )}
         </Card>
       </div>
 
       <Card>
-        <CardHeader
-          title="Transactions"
-          subtitle="View and manage your income and expenses."
-        />
+        <CardHeader title="Transactions" subtitle={`Your income and expenses ${periodLabel}.`} />
         <Toolbar>
           <SearchInput
             value={query}
-            onChange={setQuery}
+            onChange={filterSetter(setQuery)}
             placeholder="Search transactions..."
             className="lg:w-67.5 lg:shrink-0"
           />
           <ToolbarFilters>
-            <Button variant="secondary" className="min-w-29 justify-between text-2xs">
-              <CalendarDays size="0.875rem" />
-              Date range
-              <ChevronDown size="0.875rem" />
-            </Button>
-            <Select value={category} onChange={setCategory} label="Filter by category">
-              <option>All categories</option>
-              {[...new Set(transactions.map((item) => item.category))].map((item) => (
+            <Select value={category} onChange={filterSetter(setCategory)} label="Filter by category">
+              <option>{ALL_CATEGORIES}</option>
+              {(categories.data ?? []).map((item) => (
                 <option key={item}>{item}</option>
               ))}
             </Select>
-            <Select value={type} onChange={setType} label="Filter by type">
-              <option>All types</option>
+            <Select value={type} onChange={filterSetter(setType)} label="Filter by type">
+              <option>{ALL_TYPES}</option>
               <option>Expense</option>
               <option>Income</option>
             </Select>
-            <Select value={payment} onChange={setPayment} label="Filter by payment method">
-              <option>All methods</option>
-              <option>UPI</option>
-              <option>Credit card</option>
-              <option>Bank transfer</option>
+            <Select value={method} onChange={filterSetter(setMethod)} label="Filter by payment method">
+              <option>{ALL_METHODS}</option>
+              {paymentMethods.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
             </Select>
-            <Select value={sort} onChange={setSort} label="Sort transactions">
-              <option>Newest first</option>
-              <option>Oldest first</option>
-              <option>Amount: high to low</option>
+            <Select
+              value={sort}
+              onChange={filterSetter((value: string) => setSort(value as SortLabel))}
+              label="Sort transactions"
+            >
+              {Object.keys(sortOptions).map((item) => (
+                <option key={item}>{item}</option>
+              ))}
             </Select>
           </ToolbarFilters>
         </Toolbar>
 
-        {loading ? (
+        {loadingList ? (
           <div
             role="status"
             aria-label="Loading transactions"
@@ -290,135 +385,151 @@ export function ExpensesPage() {
               </div>
             ))}
           </div>
-        ) : visible.length === 0 ? (
-          transactions.length === 0 ? (
+        ) : list.isError ? (
+          <EmptyState
+            icon={RotateCw}
+            title="Couldn't load transactions"
+            description="Something went wrong while fetching them."
+            action={
+              <Button variant="secondary" onClick={() => void list.refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : noRowsAtAll ? (
+          hasFilters ? (
             <EmptyState
-              icon={ReceiptText}
-              title="No transactions yet"
-              description="Add your first transaction to start tracking your cash flow."
+              icon={Search}
+              title="No matching transactions"
+              description="Try changing your search or filters to find what you're looking for."
               action={
-                <Button onClick={() => setModalOpen(true)}>
-                  <Plus size="0.9375rem" />
-                  Add transaction
+                <Button variant="secondary" onClick={clearFilters}>
+                  Clear filters
                 </Button>
               }
             />
           ) : (
             <EmptyState
-              icon={Search}
-              title="No matching transactions"
-              description="Try changing your search or filters to find what you’re looking for."
+              icon={ReceiptText}
+              title="No transactions yet"
+              description={`Nothing recorded ${periodLabel}. Add a transaction to start tracking your cash flow.`}
               action={
-                <Button variant="secondary" onClick={resetFilters}>
-                  Clear filters
+                <Button onClick={() => setFormOpen(true)}>
+                  <Plus size="0.9375rem" />
+                  Add transaction
                 </Button>
               }
             />
           )
         ) : (
-          <DataTable className="sm:min-w-247.5">
-            <THead>
-              <TH>Description</TH>
-              <TH>Category</TH>
-              <TH>Date</TH>
-              <TH>Payment method</TH>
-              <TH>Type</TH>
-              <TH align="right">Amount</TH>
-              <TH>
-                <span className="sr-only">Actions</span>
-              </TH>
-            </THead>
-            <TBody>
-              {visible.map((transaction) => {
-                const isIncome = transaction.type === "Income";
-                return (
-                  <TR key={transaction.id} interactive onClick={() => setSelected(transaction)}>
-                    <TD primary>
-                      <CellMain
-                        icon={
-                          <IconTile
-                            tone={isIncome ? "emerald" : "indigo"}
-                            className="size-7.75 rounded-sm"
-                          >
-                            {isIncome ? (
-                              <ArrowUpRight size="1rem" />
-                            ) : (
-                              <ArrowDownRight size="1rem" />
-                            )}
-                          </IconTile>
-                        }
-                        title={transaction.description}
-                        subtitle={transaction.merchant}
-                      />
-                    </TD>
-                    <TD label="Category">
-                      <Badge tone="slate">{transaction.category}</Badge>
-                    </TD>
-                    <TD label="Date">{transaction.date}</TD>
-                    <TD label="Payment" hideOnMobile>
-                      {transaction.payment}
-                    </TD>
-                    <TD label="Type">
-                      <StatusBadge
-                        status={transaction.type}
-                        tone={isIncome ? "emerald" : "slate"}
-                        dot={false}
-                      />
-                    </TD>
-                    <TD
-                      label="Amount"
-                      align="right"
-                      className={cn(
-                        "font-bold tabular-nums max-sm:text-right",
-                        isIncome ? "text-success" : "text-foreground",
-                      )}
-                    >
-                      {isIncome ? "+" : "−"} {formatCurrency(transaction.amount)}
-                    </TD>
-                    <TD actions>
-                      <ActionMenu
-                        label={`Actions for ${transaction.description}`}
-                        items={[
-                          {
-                            label: "View details",
-                            icon: Eye,
-                            onSelect: () => setSelected(transaction),
-                          },
-                          {
-                            label: "Edit transaction",
-                            icon: Pencil,
-                            onSelect: () => setSelected(transaction),
-                          },
-                          {
-                            label: "Duplicate transaction",
-                            icon: Copy,
-                            onSelect: () => onDuplicate(transaction),
-                          },
-                          {
-                            label: "Delete transaction",
-                            icon: Trash2,
-                            onSelect: () => setDeleting(transaction),
-                            danger: true,
-                          },
-                        ]}
-                      />
-                    </TD>
-                  </TR>
-                );
-              })}
-            </TBody>
-          </DataTable>
+          <div className={cn("transition-opacity", list.isPlaceholderData && "opacity-60")}>
+            <DataTable className="sm:min-w-247.5">
+              <THead>
+                <TH>Description</TH>
+                <TH>Category</TH>
+                <TH>Date</TH>
+                <TH>Payment method</TH>
+                <TH>Type</TH>
+                <TH align="right">Amount</TH>
+                <TH>
+                  <span className="sr-only">Actions</span>
+                </TH>
+              </THead>
+              <TBody>
+                {rows.map((transaction) => {
+                  const isIncome = transaction.type === "Income";
+                  return (
+                    <TR key={transaction.id} interactive onClick={() => setSelected(transaction)}>
+                      <TD primary>
+                        <CellMain
+                          icon={
+                            <IconTile tone={isIncome ? "emerald" : "indigo"} className="size-7.75 rounded-sm">
+                              {isIncome ? <ArrowUpRight size="1rem" /> : <ArrowDownRight size="1rem" />}
+                            </IconTile>
+                          }
+                          title={transaction.description}
+                          subtitle={transaction.merchant}
+                        />
+                      </TD>
+                      <TD label="Category">
+                        <Badge tone="slate">{transaction.category}</Badge>
+                      </TD>
+                      <TD label="Date">{formatDate(transaction.date)}</TD>
+                      <TD label="Payment" hideOnMobile>
+                        {transaction.paymentMethod}
+                      </TD>
+                      <TD label="Type">
+                        <StatusBadge status={transaction.type} tone={isIncome ? "emerald" : "slate"} dot={false} />
+                      </TD>
+                      <TD
+                        label="Amount"
+                        align="right"
+                        className={cn(
+                          "font-bold tabular-nums max-sm:text-right",
+                          isIncome ? "text-success" : "text-foreground",
+                        )}
+                      >
+                        {isIncome ? "+" : "−"} {formatCurrency(transaction.amount)}
+                      </TD>
+                      <TD actions>
+                        <ActionMenu
+                          label={`Actions for ${transaction.description}`}
+                          items={[
+                            { label: "View details", icon: Eye, onSelect: () => setSelected(transaction) },
+                            { label: "Edit transaction", icon: Pencil, onSelect: () => setEditing(transaction) },
+                            { label: "Duplicate transaction", icon: Copy, onSelect: () => onDuplicate(transaction) },
+                            {
+                              label: "Delete transaction",
+                              icon: Trash2,
+                              onSelect: () => setDeleting(transaction),
+                              danger: true,
+                            },
+                          ]}
+                        />
+                      </TD>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </DataTable>
+          </div>
         )}
-        <TableFooter shown={visible.length} total={transactions.length} noun="transactions" />
+        <TableFooter
+          shown={rows.length}
+          total={pagination?.total ?? 0}
+          noun="transactions"
+          page={pagination?.page ?? 1}
+          totalPages={pagination?.totalPages ?? 1}
+          onPageChange={setPage}
+        />
       </Card>
 
-      {modalOpen && (
-        <AddTransactionModal onClose={() => setModalOpen(false)} onSave={saveTransaction} />
+      {(formOpen || editing) && (
+        <TransactionFormModal
+          transaction={editing ?? undefined}
+          onClose={() => {
+            setFormOpen(false);
+            setEditing(null);
+          }}
+          onSaved={(_saved, created) => {
+            setFormOpen(false);
+            setEditing(null);
+            toast.success(created ? "Transaction added successfully" : "Transaction updated");
+          }}
+        />
       )}
       {selected && (
         <TransactionDrawer
           transaction={selected}
           onClose={() => setSelected(null)}
+          onEdit={() => {
+            setEditing(selected);
+            setSelected(null);
+          }}
+          onDuplicate={() => {
+            onDuplicate(selected);
+            setSelected(null);
+          }}
           onDelete={() => {
             setDeleting(selected);
             setSelected(null);
@@ -428,7 +539,7 @@ export function ExpensesPage() {
       {deleting && (
         <ConfirmDialog
           title={<>Delete &ldquo;{deleting.description}&rdquo;?</>}
-          description="This transaction will be permanently removed. This action cannot be undone."
+          description="This transaction will be removed from your records and totals."
           confirmLabel="Delete transaction"
           onCancel={() => setDeleting(null)}
           onConfirm={confirmDelete}

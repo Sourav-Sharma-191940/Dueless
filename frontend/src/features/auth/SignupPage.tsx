@@ -5,13 +5,11 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/shared/ui/primitives";
 import { CheckTile, Field, FormGrid, Input, PasswordInput } from "@/shared/ui/form";
+import { applyApiError } from "@/shared/lib/api/form-errors";
 import { useSignup } from "./hooks";
 import { signupSchema, type SignupValues } from "./schemas";
 import { AuthCard } from "./components/AuthShell";
-import { GoogleButton, OrDivider } from "./components/GoogleButton";
 import { PasswordStrength } from "./components/PasswordStrength";
-import { SampleModeNotice } from "./components/SampleModeNotice";
-import { currentNextPath } from "./next-path";
 
 export function SignupPage() {
   const signup = useSignup();
@@ -35,7 +33,7 @@ export function SignupPage() {
       { name, email, password },
       {
         onError: (error) =>
-          setError("root", { message: error.message || "Couldn't create your account. Try again." }),
+          applyApiError(error, setError, ["name", "email", "password"], "Couldn't create your account. Try again."),
       },
     );
 
@@ -52,8 +50,6 @@ export function SignupPage() {
         </>
       }
     >
-      <GoogleButton next={currentNextPath()} label="Sign up with Google" />
-      <OrDivider />
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <FormGrid>
           <Field label="Full name" required error={errors.name?.message}>
@@ -113,16 +109,6 @@ export function SignupPage() {
           </Button>
         </FormGrid>
       </form>
-      <p className="mt-4 text-center text-xs text-muted-foreground">
-        Prefer your phone?{" "}
-        <Link href="/login" className="font-semibold">
-          Sign in with a mobile OTP
-        </Link>{" "}
-        (new numbers get an account automatically).
-      </p>
-      <SampleModeNotice>
-        Sample mode: your account exists only in this browser and the password is not saved.
-      </SampleModeNotice>
     </AuthCard>
   );
 }

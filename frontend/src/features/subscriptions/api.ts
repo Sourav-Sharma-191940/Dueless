@@ -1,36 +1,23 @@
-import { isBackendConfigured, request } from "@/shared/lib/api/client";
-import { subscriptionFixtures, type Subscription } from "./data";
+import { request, requestAll } from "@/shared/lib/api/client";
+import type { Subscription, SubscriptionInput, SubscriptionSummary } from "./types";
 
-/**
- * Subscriptions data access — the single seam between the UI and the data source.
- * Fixtures today; `/subscriptions` endpoints once NEXT_PUBLIC_API_BASE_URL is set.
- */
+/** Subscriptions data access: the single seam between the UI and the `/subscriptions` endpoints. */
 
-export async function fetchSubscriptions(): Promise<Subscription[]> {
-  if (isBackendConfigured) {
-    return request<Subscription[]>("/subscriptions");
-  }
-  return subscriptionFixtures;
-}
+/** A workspace has tens of subscriptions, so the page loads all of them and filters locally. */
+export const fetchSubscriptions = () => requestAll<Subscription>("/subscriptions");
 
-export type NewSubscription = Omit<Subscription, "id">;
+export const fetchSubscriptionSummary = () => request<SubscriptionSummary>("/subscriptions/summary");
 
-export async function createSubscription(input: NewSubscription): Promise<Subscription> {
-  if (isBackendConfigured) {
-    return request<Subscription>("/subscriptions", { method: "POST", body: input });
-  }
-  return { ...input, id: Date.now() };
-}
+export const fetchUpcomingRenewals = () => request<Subscription[]>("/subscriptions/upcoming");
 
-export async function updateSubscription(input: Subscription): Promise<Subscription> {
-  if (isBackendConfigured) {
-    return request<Subscription>(`/subscriptions/${input.id}`, { method: "PUT", body: input });
-  }
-  return input;
-}
+export const createSubscription = (input: SubscriptionInput) =>
+  request<Subscription>("/subscriptions", { method: "POST", body: input });
 
-export async function deleteSubscription(id: number): Promise<void> {
-  if (isBackendConfigured) {
-    await request<null>(`/subscriptions/${id}`, { method: "DELETE" });
-  }
-}
+export const updateSubscription = (id: string, input: Partial<SubscriptionInput>) =>
+  request<Subscription>(`/subscriptions/${id}`, { method: "PATCH", body: input });
+
+export const deleteSubscription = (id: string) => request<null>(`/subscriptions/${id}`, { method: "DELETE" });
+
+/** `renewalDate` is the renewal being paid, so a repeated request cannot skip a billing cycle. */
+export const markSubscriptionPaid = (id: string, renewalDate: string) =>
+  request<Subscription>(`/subscriptions/${id}/mark-paid`, { method: "POST", body: { renewalDate } });

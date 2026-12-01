@@ -1,41 +1,46 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createBill, deleteBill, fetchBills, markBillPaid, updateBill, type NewBill } from "./api";
-import type { Bill } from "./data";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createBill,
+  deleteBill,
+  fetchBillSummary,
+  fetchBills,
+  fetchUpcomingBills,
+  markBillPaid,
+  updateBill,
+} from "./api";
+import type { BillInput, SummaryPeriod } from "./types";
 
 export const billKeys = {
   all: ["bills"] as const,
   list: () => [...billKeys.all, "list"] as const,
+  summary: (period: SummaryPeriod) => [...billKeys.all, "summary", period] as const,
+  upcoming: () => [...billKeys.all, "upcoming"] as const,
 };
 
-export function useBills() {
-  return useQuery({ queryKey: billKeys.list(), queryFn: fetchBills });
-}
+export const useBills = () => useQuery({ queryKey: billKeys.list(), queryFn: fetchBills });
+export const useBillSummary = (period: SummaryPeriod) =>
+  useQuery({
+    queryKey: billKeys.summary(period),
+    queryFn: () => fetchBillSummary(period),
+    placeholderData: keepPreviousData,
+  });
+export const useUpcomingBills = () => useQuery({ queryKey: billKeys.upcoming(), queryFn: fetchUpcomingBills });
 
-/** Run `change` over the cached list after a successful mutation. */
-function useListMutation<TInput, TResult>(
-  mutationFn: (input: TInput) => Promise<TResult>,
-  change: (list: Bill[], result: TResult, input: TInput) => Bill[],
-) {
+/** Any change can alter the list, the stat cards and the upcoming payments: refetch them all. */
+function useRefreshAfter<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>, silent = false) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: (result, input) => {
-      queryClient.setQueryData<Bill[]>(billKeys.list(), (current) => change(current ?? [], result, input));
-    },
+    meta: { silentError: silent },
+    // onSettled, not onSuccess: a refused request (409: already paid) means what is on screen is stale.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: billKeys.all }),
   });
 }
 
-const replace = (list: Bill[], next: Bill) => list.map((item) => (item.id === next.id ? next : item));
-
-export const useCreateBill = () =>
-  useListMutation((input: NewBill) => createBill(input), (list, created) => [...list, created]);
-
-export const useUpdateBill = () => useListMutation(updateBill, (list, saved) => replace(list, saved));
-
-export const useMarkBillPaid = () => useListMutation(markBillPaid, (list, paid) => replace(list, paid));
-
-export const useDeleteBill = () =>
-  useListMutation(
-    (id: number) => deleteBill(id),
-    (list, _result, id) => list.filter((item) => item.id !== id),
-  );
+// Forms show server errors under their fields, so their mutations skip the global toast.
+export const useCreateBill = (silent = false) => useRefreshAfter((input: BillInput) => createBill(input), silent);
+export const useUpdateBill = () =>
+  useRefreshAfter(({ id, input }: { id: string; input: Partial<BillInput> }) => updateBill(id, input), true);
+export const useDeleteBill = () => useRefreshAfter((id: string) => deleteBill(id));
+export const useMarkBillPaid = () =>
+  useRefreshAfter(({ id, dueDate }: { id: string; dueDate: string }) => markBillPaid(id, dueDate));

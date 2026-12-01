@@ -2,7 +2,7 @@ import { CardButton, Metric } from "@/shared/ui/layout";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { cn } from "@/shared/lib/utils";
 import { formatCurrency, formatDate } from "@/shared/lib/format";
-import type { Bill } from "../data";
+import type { Bill } from "../types";
 import { BillIcon } from "./BillIcon";
 
 /** Grid-view card for one bill; the whole card opens the details drawer. */
@@ -25,7 +25,7 @@ export function BillGridCard({ bill, onOpen }: { bill: Bill; onOpen: () => void 
       </small>
       <span className="mt-1 grid grid-cols-2 gap-2 border-t border-border pt-2.75">
         <Metric label="Amount" value={formatCurrency(bill.amount)} />
-        <Metric label="Due date" value={formatDate(bill.dueISO)} />
+        <Metric label="Due date" value={formatDate(bill.dueDate)} />
       </span>
     </CardButton>
   );

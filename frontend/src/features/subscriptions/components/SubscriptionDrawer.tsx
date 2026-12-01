@@ -13,7 +13,9 @@ import {
 import { Badge, Button, Overline } from "@/shared/ui/primitives";
 import { DetailsDrawer, type DetailItem } from "@/shared/ui/DetailsDrawer";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
-import { formatCurrency, type Subscription } from "../data";
+import { formatCurrency, formatDate } from "@/shared/lib/format";
+import { displayStatus, isRunning } from "../constants";
+import type { Subscription } from "../types";
 import { ServiceLogo } from "./ServiceLogo";
 
 export function SubscriptionDrawer({
@@ -34,11 +36,13 @@ export function SubscriptionDrawer({
   onDelete: () => void;
 }) {
   const paused = item.status === "Paused";
+  const running = isRunning(item);
   const details: DetailItem[] = [
-    { label: "Start date", value: item.start },
-    { label: "Payment method", value: item.payment },
-    { label: "Payment account", value: item.account },
-    { label: "Reminder", value: item.reminder ? item.reminderTiming : "Off" },
+    { label: "Start date", value: formatDate(item.startDate) },
+    { label: "Payment method", value: item.paymentMethod || "Not specified" },
+    { label: "Payment account", value: item.paymentAccount || "Not specified" },
+    { label: "Last payment", value: item.lastPaidOn ? formatDate(item.lastPaidOn) : "Not recorded yet" },
+    { label: "Reminder", value: item.reminderEnabled ? item.reminderTiming : "Off" },
   ];
   if (item.website) {
     details.push({
@@ -61,32 +65,38 @@ export function SubscriptionDrawer({
       badges={
         <>
           <Badge tone="slate" shape="rounded">{item.category}</Badge>
-          <StatusBadge status={item.status} />
+          <StatusBadge status={displayStatus(item)} />
         </>
       }
       detailsTitle="Subscription information"
       details={details}
-      notes={item.notes}
+      notes={item.notes || "No notes added."}
       onClose={onClose}
       stackedActions
       actions={
         <>
-          <Button onClick={onPaid}>
-            <Check size="0.9375rem" />
-            Mark payment as paid
-          </Button>
+          {running && (
+            <Button onClick={onPaid}>
+              <Check size="0.9375rem" />
+              Mark payment as paid
+            </Button>
+          )}
           <Button variant="secondary" onClick={onEdit}>
             <Pencil size="0.9375rem" />
             Edit subscription
           </Button>
-          <Button variant="secondary" onClick={onTogglePause}>
-            {paused ? <CirclePlay size="0.9375rem" /> : <CirclePause size="0.9375rem" />}
-            {paused ? "Resume" : "Pause"}
-          </Button>
-          <Button variant="danger-ghost" onClick={onCancel}>
-            <X size="0.9375rem" />
-            Cancel subscription
-          </Button>
+          {item.status !== "Cancelled" && (
+            <Button variant="secondary" onClick={onTogglePause}>
+              {paused ? <CirclePlay size="0.9375rem" /> : <CirclePause size="0.9375rem" />}
+              {paused ? "Resume" : "Pause"}
+            </Button>
+          )}
+          {item.status !== "Cancelled" && (
+            <Button variant="danger-ghost" onClick={onCancel}>
+              <X size="0.9375rem" />
+              Cancel subscription
+            </Button>
+          )}
           <Button variant="danger-ghost" onClick={onDelete}>
             <Trash2 size="0.9375rem" />
             Delete
@@ -105,7 +115,7 @@ export function SubscriptionDrawer({
         <div className="flex items-center gap-1.75 text-2xs text-muted-foreground">
           <CalendarClock size="0.9375rem" />
           <span>
-            Renews on <b className="text-foreground">{item.renewal}</b>
+            {running ? "Renews on" : "Next renewal"} <b className="text-foreground">{formatDate(item.renewalDate)}</b>
           </span>
         </div>
       </div>

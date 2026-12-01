@@ -1,5 +1,5 @@
 import { formatCompactCurrency, formatCurrency } from "@/shared/lib/format";
-import { axisTicks, niceCeil } from "../metrics";
+import { axisTicks, niceCeil } from "@/shared/lib/chart";
 
 const WIDTH = 760;
 const HEIGHT = 210;

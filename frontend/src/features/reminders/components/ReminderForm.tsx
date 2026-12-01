@@ -1,71 +1,94 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Button } from "@/shared/ui/primitives";
 import { FormModal } from "@/shared/ui/FormModal";
 import { DialogFooter } from "@/shared/ui/dialog";
 import { CheckTile, Field, FormGrid, FormRow, FormSelect, Input, Textarea } from "@/shared/ui/form";
-import type { NewReminder } from "../api";
-import {
-  notificationOptions,
-  priorities,
-  reminderCategories,
-  repeatOptions,
-  type Priority,
-  type Reminder,
-} from "../data";
+import { applyApiError } from "@/shared/lib/api/form-errors";
+import { notificationOptions, priorities, reminderCategories, repeatOptions } from "../constants";
+import { useCreateReminder, useUpdateReminder } from "../hooks";
+import type { Reminder } from "../types";
 
-const required = ["title", "category", "dueISO"] as const;
+const schema = z.object({
+  title: z.string().trim().min(1, "Enter a reminder title.").max(200, "Keep it under 200 characters."),
+  description: z.string().max(2000, "Keep it under 2000 characters."),
+  category: z.string().min(1, "Select a category."),
+  related: z.string().trim().max(120, "Keep it under 120 characters."),
+  dueDate: z.string().min(1, "Pick a due date."),
+  dueTime: z.string(),
+  priority: z.enum(["High", "Medium", "Low"]),
+  repeat: z.string(),
+  notification: z.string(),
+  enabled: z.boolean(),
+  notes: z.string().max(2000, "Keep it under 2000 characters."),
+});
+type Values = z.infer<typeof schema>;
+
+const FIELDS = [
+  "title",
+  "description",
+  "category",
+  "related",
+  "dueDate",
+  "dueTime",
+  "priority",
+  "repeat",
+  "notification",
+  "notes",
+] as const;
 
 /** Add / edit form. Pass `reminder` to edit; omit it to add. */
 export function ReminderForm({
   reminder,
   defaultDate,
   onClose,
-  onSave,
+  onSaved,
 }: {
   reminder?: Reminder;
   /** Pre-filled due date for new reminders (e.g. the day selected in the calendar). */
   defaultDate?: string;
   onClose: () => void;
-  onSave: (input: NewReminder) => void;
+  onSaved: (saved: Reminder, created: boolean) => void;
 }) {
-  const [submitted, setSubmitted] = useState(false);
-  const [values, setValues] = useState({
-    title: reminder?.title ?? "",
-    description: reminder?.description ?? "",
-    category: reminder?.category ?? "",
-    related: reminder?.related ?? "",
-    dueISO: reminder?.dueISO ?? defaultDate ?? "",
-    time: reminder?.time ?? "",
-    priority: (reminder?.priority ?? "Medium") as Priority,
-    repeat: reminder?.repeat ?? "Does not repeat",
-    notification: reminder?.notification ?? "1 day before",
-    enabled: reminder?.enabled ?? true,
-    notes: reminder?.notes ?? "",
+  const create = useCreateReminder(true);
+  const update = useUpdateReminder();
+  const pending = create.isPending || update.isPending;
+  const {
+    register,
+    handleSubmit,
+    setError,
+    setValue,
+    control,
+    formState: { errors },
+  } = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      title: reminder?.title ?? "",
+      description: reminder?.description ?? "",
+      category: reminder?.category ?? "",
+      related: reminder?.related ?? "",
+      dueDate: reminder?.dueDate ?? defaultDate ?? "",
+      dueTime: reminder?.dueTime ?? "",
+      priority: reminder?.priority ?? "Medium",
+      repeat: reminder?.repeat ?? "Does not repeat",
+      notification: reminder?.notification ?? "1 day before",
+      enabled: reminder?.enabled ?? true,
+      notes: reminder?.notes ?? "",
+    },
   });
-  const set = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) =>
-    setValues((current) => ({ ...current, [key]: value }));
-  const invalid = (key: (typeof required)[number]) => submitted && !values[key];
-  const incomplete = submitted && required.some((key) => !values[key]);
+  const enabled = useWatch({ control, name: "enabled" });
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setSubmitted(true);
-    if (required.some((key) => !values[key])) return;
-    onSave({
-      title: values.title.trim(),
-      description: values.description.trim() || "No description added.",
-      related: values.related.trim() || "No related item",
-      category: values.category,
-      dueISO: values.dueISO,
-      time: values.time,
-      priority: values.priority,
-      repeat: values.repeat,
-      notification: values.notification,
-      enabled: values.enabled,
-      notes: values.notes.trim() || "No notes added.",
-    });
+  const onSubmit = (values: Values) => {
+    const input = { ...values, dueTime: values.dueTime || null };
+    const callbacks = {
+      onSuccess: (saved: Reminder) => onSaved(saved, !reminder),
+      onError: (error: unknown) => applyApiError(error, setError, FIELDS, "Couldn't save the reminder."),
+    };
+    if (reminder) update.mutate({ id: reminder.id, input }, callbacks);
+    else create.mutate(input, callbacks);
   };
 
   return (
@@ -76,73 +99,47 @@ export function ReminderForm({
           ? "Update the reminder details and notification."
           : "Create a reminder for an important date or task."
       }
-      onSubmit={submit}
+      onSubmit={handleSubmit(onSubmit)}
       onClose={onClose}
     >
       <FormGrid>
-        <Field label="Reminder title" required error={invalid("title") && "Enter a reminder title."}>
-          <Input
-            invalid={invalid("title")}
-            value={values.title}
-            onChange={(event) => set("title", event.target.value)}
-            placeholder="e.g. Pay electricity bill"
-          />
+        <Field label="Reminder title" required error={errors.title?.message}>
+          <Input invalid={!!errors.title} placeholder="e.g. Pay electricity bill" {...register("title")} />
         </Field>
-        <Field label="Description" optional>
-          <Textarea
-            rows={2}
-            value={values.description}
-            onChange={(event) => set("description", event.target.value)}
-            placeholder="What do you need to remember?"
-          />
+        <Field label="Description" optional error={errors.description?.message}>
+          <Textarea rows={2} placeholder="What do you need to remember?" {...register("description")} />
         </Field>
         <FormRow>
-          <Field label="Category" required error={invalid("category") && "Select a category."}>
-            <FormSelect
-              invalid={invalid("category")}
-              value={values.category}
-              onChange={(event) => set("category", event.target.value)}
-            >
+          <Field label="Category" required error={errors.category?.message}>
+            <FormSelect invalid={!!errors.category} {...register("category")}>
               <option value="">Select category</option>
               {reminderCategories.map((item) => (
                 <option key={item}>{item}</option>
               ))}
             </FormSelect>
           </Field>
-          <Field label="Related item" optional>
-            <Input
-              value={values.related}
-              onChange={(event) => set("related", event.target.value)}
-              placeholder="e.g. Tata Power"
-            />
+          <Field label="Related item" optional error={errors.related?.message}>
+            <Input placeholder="e.g. Tata Power" {...register("related")} />
           </Field>
         </FormRow>
         <FormRow>
-          <Field label="Due date" required error={invalid("dueISO") && "Pick a due date."}>
-            <Input
-              type="date"
-              invalid={invalid("dueISO")}
-              value={values.dueISO}
-              onChange={(event) => set("dueISO", event.target.value)}
-            />
+          <Field label="Due date" required error={errors.dueDate?.message}>
+            <Input type="date" invalid={!!errors.dueDate} {...register("dueDate")} />
           </Field>
-          <Field label="Due time" optional>
-            <Input type="time" value={values.time} onChange={(event) => set("time", event.target.value)} />
+          <Field label="Due time" optional error={errors.dueTime?.message}>
+            <Input type="time" {...register("dueTime")} />
           </Field>
         </FormRow>
         <FormRow>
           <Field label="Priority">
-            <FormSelect
-              value={values.priority}
-              onChange={(event) => set("priority", event.target.value as Priority)}
-            >
+            <FormSelect {...register("priority")}>
               {priorities.map((item) => (
                 <option key={item}>{item}</option>
               ))}
             </FormSelect>
           </Field>
           <Field label="Repeat">
-            <FormSelect value={values.repeat} onChange={(event) => set("repeat", event.target.value)}>
+            <FormSelect {...register("repeat")}>
               {repeatOptions.map((item) => (
                 <option key={item}>{item}</option>
               ))}
@@ -151,10 +148,7 @@ export function ReminderForm({
         </FormRow>
         <FormRow>
           <Field label="Notification preference">
-            <FormSelect
-              value={values.notification}
-              onChange={(event) => set("notification", event.target.value)}
-            >
+            <FormSelect {...register("notification")}>
               {notificationOptions.map((item) => (
                 <option key={item}>{item}</option>
               ))}
@@ -163,23 +157,29 @@ export function ReminderForm({
           <CheckTile
             title="Enable reminder"
             description="Show this reminder in upcoming alerts."
-            checked={values.enabled}
-            onChange={(checked) => set("enabled", checked)}
+            checked={enabled}
+            onChange={(checked) => setValue("enabled", checked)}
           />
         </FormRow>
-        <Field label="Notes" optional error={incomplete && "Complete all required fields before saving."}>
-          <Textarea
-            value={values.notes}
-            onChange={(event) => set("notes", event.target.value)}
-            placeholder="Add any helpful context..."
-          />
+        <p className="text-3xs text-subtle-foreground">
+          Your notification preference is saved, but alerts are not sent yet. Reminders appear in Zorvo.
+        </p>
+        <Field label="Notes" optional error={errors.notes?.message}>
+          <Textarea placeholder="Add any helpful context..." {...register("notes")} />
         </Field>
+        {errors.root && (
+          <p role="alert" className="rounded-sm bg-destructive-soft p-2.5 text-xs text-destructive">
+            {errors.root.message}
+          </p>
+        )}
       </FormGrid>
       <DialogFooter>
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit">{reminder ? "Save changes" : "Save reminder"}</Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving..." : reminder ? "Save changes" : "Save reminder"}
+        </Button>
       </DialogFooter>
     </FormModal>
   );

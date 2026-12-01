@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   CalendarClock,
   CircleDollarSign,
@@ -21,19 +21,33 @@ import { StatCard, StatGrid } from "@/shared/ui/StatCard";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { CellMain, DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { ListSkeleton, LoadError } from "@/shared/ui/QueryStates";
 import { toast } from "@/shared/ui/toast";
 import { exportCsv } from "@/shared/lib/export-csv";
-import { formatCurrency, loanTypes, type Loan } from "./data";
-import { useCreateLoan, useDeleteLoan, useLoans } from "./hooks";
+import { formatCurrency, formatDate } from "@/shared/lib/format";
+import { loanTypes } from "./constants";
+import { useDeleteLoan, useLoanSummary, useLoans, useUpcomingEmis } from "./hooks";
+import type { Loan } from "./types";
 import { LoanCard } from "./components/LoanCard";
 import { AddLoanModal } from "./components/AddLoanModal";
-import { RepaymentModal } from "./components/RepaymentModal";
+import { EditLoanModal } from "./components/EditLoanModal";
+import { PaymentModal } from "./components/PaymentModal";
+import { PaymentHistoryModal } from "./components/PaymentHistoryModal";
 import { LoanDrawer } from "./components/LoanDrawer";
 import { ScheduleModal } from "./components/ScheduleModal";
 
-export function LoansPage() {
-  const { data: loans = [] } = useLoans();
-  const createLoan = useCreateLoan();
+export function LoansPage({
+  renderDocuments,
+}: {
+  /**
+   * What to show for a loan's documents inside its drawer. The page supplies it because a feature
+   * cannot import another feature (the Documents feature owns that panel).
+   */
+  renderDocuments?: (loan: Loan) => ReactNode;
+}) {
+  const { data: loans = [], isPending, isError, refetch } = useLoans();
+  const { data: summary } = useLoanSummary();
+  const { data: upcoming = [] } = useUpcomingEmis();
   const deleteLoan = useDeleteLoan();
 
   const [query, setQuery] = useState("");
@@ -45,51 +59,49 @@ export function LoansPage() {
   const [selected, setSelected] = useState<Loan | null>(null);
   const [scheduleLoan, setScheduleLoan] = useState<Loan | null>(null);
   const [repaymentLoan, setRepaymentLoan] = useState<Loan | undefined>();
+  const [historyLoan, setHistoryLoan] = useState<Loan | null>(null);
+  const [editing, setEditing] = useState<Loan | null>(null);
   const [deleting, setDeleting] = useState<Loan | null>(null);
+
+  const activeLoans = useMemo(() => loans.filter((loan) => loan.status === "Active"), [loans]);
 
   const visible = useMemo(() => {
     const filtered = loans.filter(
       (loan) =>
-        `${loan.name} ${loan.lender} ${loan.type}`.toLowerCase().includes(query.toLowerCase()) &&
+        `${loan.name} ${loan.lender} ${loan.type} ${loan.loanNumber}`.toLowerCase().includes(query.toLowerCase()) &&
         (type === "All loan types" || loan.type === type) &&
-        (status === "All statuses" || (status === "Active loans" && loan.status === "Active")) &&
+        (status === "All statuses" || loan.status === "Active") &&
         (lender === "All lenders" || loan.lender === lender),
     );
     if (sort === "Outstanding balance")
-      return [...filtered].sort((a, b) => b.outstanding - a.outstanding);
-    if (sort === "Recently updated") return [...filtered].reverse();
-    return filtered;
+      return [...filtered].sort((a, b) => b.outstandingAmount - a.outstandingAmount);
+    if (sort === "Recently added")
+      return [...filtered].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return filtered; // the server already orders by next due date
   }, [lender, loans, query, sort, status, type]);
 
-  const saveLoan = (loan: Parameters<typeof createLoan.mutate>[0]) => {
-    createLoan.mutate(loan);
-    setAddOpen(false);
-    toast.success("Loan added successfully");
-  };
-
-  const recordRepayment = () => {
-    setRepaymentLoan(undefined);
-    toast.success("Repayment recorded successfully");
-  };
-
   const confirmDelete = () => {
-    if (deleting) deleteLoan.mutate(deleting.id);
-    setDeleting(null);
-    toast.success("Loan deleted");
+    if (!deleting) return;
+    deleteLoan.mutate(deleting.id, {
+      onSuccess: () => toast.success("Loan deleted"),
+      onSettled: () => setDeleting(null),
+    });
   };
 
   const exportLoans = () =>
     exportCsv("personal-command-center-loans", [
-      ["Loan", "Lender", "Type", "Original Principal", "Outstanding", "Rate", "EMI", "Next Due", "Status"],
+      ["Loan", "Loan number", "Lender", "Type", "Loan amount", "Service charge", "Total interest", "Still to repay", "EMI", "Next Due", "Status"],
       ...visible.map((loan) => [
         loan.name,
+        loan.loanNumber,
         loan.lender,
         loan.type,
-        String(loan.original),
-        String(loan.outstanding),
-        String(loan.rate),
-        String(loan.emi),
-        loan.due,
+        String(loan.loanAmount),
+        String(loan.serviceCharge),
+        String(loan.totalInterest),
+        String(loan.outstandingAmount),
+        String(loan.emiAmount),
+        loan.nextDueDate ? formatDate(loan.nextDueDate) : "",
         loan.status,
       ]),
     ]);
@@ -128,10 +140,34 @@ export function LoansPage() {
       </PeriodRow>
 
       <StatGrid>
-        <StatCard icon={CircleDollarSign} label="Total outstanding" value="₹8,42,600" detail="Remaining principal across active loans" tone="indigo" />
-        <StatCard icon={CalendarClock} label="Monthly EMI" value="₹34,250" detail="Total monthly installment commitments" tone="amber" />
-        <StatCard icon={TrendingDown} label="Total repaid" value="₹2,18,400" detail="Principal repaid across tracked loans" tone="emerald" />
-        <StatCard icon={ReceiptIndianRupee} label="Upcoming EMIs" value="3 payments" detail="Payments due within the next 30 days" tone="slate" />
+        <StatCard
+          icon={CircleDollarSign}
+          label="Total outstanding"
+          value={summary ? formatCurrency(summary.totalOutstanding) : "—"}
+          detail="Still to repay across active loans"
+          tone="indigo"
+        />
+        <StatCard
+          icon={CalendarClock}
+          label="Monthly EMI"
+          value={summary ? formatCurrency(summary.monthlyEmi) : "—"}
+          detail="Total monthly installment commitments"
+          tone="amber"
+        />
+        <StatCard
+          icon={TrendingDown}
+          label="Total repaid"
+          value={summary ? formatCurrency(summary.totalRepaid) : "—"}
+          detail="Paid back so far across all loans"
+          tone="emerald"
+        />
+        <StatCard
+          icon={ReceiptIndianRupee}
+          label="Upcoming EMIs"
+          value={summary ? `${summary.upcomingCount} ${summary.upcomingCount === 1 ? "payment" : "payments"}` : "—"}
+          detail={`Payments due within the next ${summary?.windowDays ?? 30} days`}
+          tone="slate"
+        />
       </StatGrid>
 
       <Card>
@@ -139,7 +175,12 @@ export function LoansPage() {
           title="My loans"
           subtitle="Monitor balances, repayments, and upcoming commitments."
           action={
-            <Button variant="ghost" className="max-xs:hidden" onClick={() => setRepaymentLoan(loans[0])}>
+            <Button
+              variant="ghost"
+              className="max-xs:hidden"
+              disabled={activeLoans.length === 0}
+              onClick={() => setRepaymentLoan(activeLoans[0])}
+            >
               <Plus size="0.875rem" />
               Record repayment
             </Button>
@@ -167,12 +208,15 @@ export function LoansPage() {
             <Select value={sort} onChange={setSort} label="Sort loans" className="sm:min-w-33">
               <option>Next due date</option>
               <option>Outstanding balance</option>
-              <option>Recently updated</option>
+              <option>Recently added</option>
             </Select>
           </ToolbarFilters>
         </Toolbar>
-
-        {visible.length === 0 ? (
+        {isPending ? (
+          <ListSkeleton label="Loading loans" />
+        ) : isError ? (
+          <LoadError what="loans" onRetry={() => void refetch()} />
+        ) : visible.length === 0 ? (
           loans.length === 0 ? (
             <EmptyState
               icon={Landmark}
@@ -210,23 +254,23 @@ export function LoansPage() {
           </div>
         )}
         <p className="rounded-b-lg border-t border-border bg-muted px-4 py-2.5 text-3xs leading-3.25 text-subtle-foreground">
-          Illustrative portfolio values for interface preview only. Not financial calculations or
-          repayment advice.
+          Zorvo does not calculate interest. The schedule divides what you still owe into EMIs, using the
+          amounts you entered, so it may differ slightly from your lender&apos;s statement.
         </p>
       </Card>
 
       <Card className="overflow-hidden">
         <CardHeader
           title="Upcoming EMIs"
-          subtitle="Payments due within the next 30 days."
-          action={<Badge tone="amber">3 upcoming</Badge>}
+          subtitle={`Payments due within the next ${summary?.windowDays ?? 30} days.`}
+          action={<Badge tone="amber">{upcoming.length} upcoming</Badge>}
         />
-        {loans.length === 0 ? (
+        {upcoming.length === 0 ? (
           <EmptyState
             compact
             icon={CalendarClock}
             title="No upcoming EMIs"
-            description="Upcoming repayments will appear here when you add a loan."
+            description="EMIs due in the next 30 days will appear here."
           />
         ) : (
           <DataTable className="sm:min-w-190">
@@ -239,73 +283,115 @@ export function LoansPage() {
               <TH align="right">Actions</TH>
             </THead>
             <TBody>
-              {loans.slice(0, 3).map((loan, index) => (
-                <TR key={loan.id} className={index === 0 ? "bg-warning-row" : undefined}>
-                  <TD primary>
-                    <CellMain
-                      icon={
-                        <IconTile className="size-7.75 rounded-sm">
-                          <WalletCards size="1rem" />
-                        </IconTile>
-                      }
-                      title={loan.name}
-                    />
-                  </TD>
-                  <TD label="Lender" hideOnMobile>
-                    {loan.lender}
-                  </TD>
-                  <TD label="Due date">{loan.due}</TD>
-                  <TD label="Amount" className="max-sm:text-right">
-                    {formatCurrency(loan.emi)}
-                  </TD>
-                  <TD label="Status">
-                    <StatusBadge status={index === 0 ? "Due soon" : "Upcoming"} dot={false} />
-                  </TD>
-                  <TD align="right" className="max-sm:col-span-full max-sm:text-left">
-                    <span className="inline-flex items-center gap-1.25">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="text-primary hover:border-primary-muted hover:bg-primary-soft hover:text-primary"
-                        onClick={() => setRepaymentLoan(loan)}
-                      >
-                        Record payment
-                      </Button>
-                      <Button
-                        variant="iconGhost"
-                        ariaLabel={`View ${loan.name} schedule`}
-                        onClick={() => setScheduleLoan(loan)}
-                      >
-                        <Eye size="1rem" />
-                      </Button>
-                    </span>
-                  </TD>
-                </TR>
-              ))}
+              {upcoming.map((emi) => {
+                const loan = loans.find((item) => item.id === emi.loanId);
+                return (
+                  <TR key={emi.loanId} className={emi.status !== "Upcoming" ? "bg-warning-row" : undefined}>
+                    <TD primary>
+                      <CellMain
+                        icon={
+                          <IconTile className="size-7.75 rounded-sm">
+                            <WalletCards size="1rem" />
+                          </IconTile>
+                        }
+                        title={emi.loanName}
+                        subtitle={`Installment #${emi.installmentNumber}`}
+                      />
+                    </TD>
+                    <TD label="Lender" hideOnMobile>
+                      {emi.lender}
+                    </TD>
+                    <TD label="Due date">{formatDate(emi.dueDate)}</TD>
+                    <TD label="Amount" className="max-sm:text-right">
+                      {formatCurrency(emi.amount)}
+                    </TD>
+                    <TD label="Status">
+                      <StatusBadge status={emi.status} dot={false} />
+                    </TD>
+                    <TD align="right" className="max-sm:col-span-full max-sm:text-left">
+                      <span className="inline-flex items-center gap-1.25">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="text-primary hover:border-primary-muted hover:bg-primary-soft hover:text-primary"
+                          disabled={!loan}
+                          onClick={() => setRepaymentLoan(loan)}
+                        >
+                          Record payment
+                        </Button>
+                        <Button
+                          variant="iconGhost"
+                          ariaLabel={`View ${emi.loanName} schedule`}
+                          disabled={!loan}
+                          onClick={() => setScheduleLoan(loan ?? null)}
+                        >
+                          <Eye size="1rem" />
+                        </Button>
+                      </span>
+                    </TD>
+                  </TR>
+                );
+              })}
             </TBody>
           </DataTable>
         )}
       </Card>
 
-      {addOpen && <AddLoanModal onClose={() => setAddOpen(false)} onSave={saveLoan} />}
+      {addOpen && (
+        <AddLoanModal
+          onClose={() => setAddOpen(false)}
+          onSaved={() => {
+            setAddOpen(false);
+            toast.success("Loan added successfully");
+          }}
+        />
+      )}
+      {editing && (
+        <EditLoanModal
+          loan={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            toast.success("Loan updated");
+          }}
+        />
+      )}
       {repaymentLoan && (
-        <RepaymentModal
-          loans={loans}
+        <PaymentModal
+          loans={activeLoans}
           selectedLoan={repaymentLoan}
           onClose={() => setRepaymentLoan(undefined)}
-          onSave={recordRepayment}
+          onSaved={(kind) => {
+            setRepaymentLoan(undefined);
+            toast.success(
+              kind === "Full prepayment"
+                ? "Loan closed"
+                : kind === "Part payment"
+                  ? "Part payment recorded"
+                  : "Repayment recorded successfully",
+            );
+          }}
         />
       )}
       {selected && (
         <LoanDrawer
           loan={selected}
+          documents={renderDocuments?.(selected)}
           onClose={() => setSelected(null)}
+          onHistory={() => {
+            setHistoryLoan(selected);
+            setSelected(null);
+          }}
           onSchedule={() => {
             setScheduleLoan(selected);
             setSelected(null);
           }}
-          onRepay={() => {
+          onPay={() => {
             setRepaymentLoan(selected);
+            setSelected(null);
+          }}
+          onEdit={() => {
+            setEditing(selected);
             setSelected(null);
           }}
           onDelete={() => {
@@ -315,6 +401,7 @@ export function LoansPage() {
         />
       )}
       {scheduleLoan && <ScheduleModal loan={scheduleLoan} onClose={() => setScheduleLoan(null)} />}
+      {historyLoan && <PaymentHistoryModal loan={historyLoan} onClose={() => setHistoryLoan(null)} />}
       {deleting && (
         <ConfirmDialog
           title={<>Delete &ldquo;{deleting.name}&rdquo;?</>}

@@ -1,102 +1,125 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Button } from "@/shared/ui/primitives";
 import { FormModal } from "@/shared/ui/FormModal";
 import { DialogFooter } from "@/shared/ui/dialog";
+import { AffixInput, CheckTile, Field, FormGrid, FormRow, FormSelect, Input, Textarea } from "@/shared/ui/form";
+import { applyApiError } from "@/shared/lib/api/form-errors";
 import {
-  AffixInput,
-  CheckTile,
-  Field,
-  FormGrid,
-  FormRow,
-  FormSelect,
-  Input,
-  Textarea,
-} from "@/shared/ui/form";
-import {
+  billingFrequencies,
+  reminderTimings,
   subscriptionCategories,
-  type BillingFrequency,
-  type Subscription,
-  type SubscriptionStatus,
-} from "../data";
+  subscriptionPaymentMethods,
+  subscriptionStatuses,
+} from "../constants";
+import { useCreateSubscription, useUpdateSubscription } from "../hooks";
+import type { Subscription } from "../types";
 
+const schema = z
+  .object({
+    name: z.string().trim().min(1, "Enter a subscription name.").max(120, "Keep it under 120 characters."),
+    category: z.string().min(1, "Select a category."),
+    plan: z.string().trim().max(80, "Keep it under 80 characters."),
+    amount: z
+      .string()
+      .min(1, "Enter an amount.")
+      .refine((value) => Number(value) > 0, "Enter an amount greater than zero.")
+      .refine((value) => /^\d+(\.\d{1,2})?$/.test(value), "Use at most two decimal places."),
+    frequency: z.enum(billingFrequencies, { message: "Select a billing frequency." }),
+    startDate: z.string().min(1, "Choose the start date."),
+    renewalDate: z.string().min(1, "Choose the next renewal date."),
+    status: z.enum(subscriptionStatuses),
+    paymentMethod: z.string(),
+    paymentAccount: z.string().trim().max(120, "Keep it under 120 characters."),
+    website: z.string().trim().max(200, "Keep it under 200 characters."),
+    reminderEnabled: z.boolean(),
+    reminderTiming: z.string(),
+    notes: z.string().max(2000, "Keep it under 2000 characters."),
+  })
+  .superRefine((values, ctx) => {
+    if (values.startDate && values.renewalDate && values.renewalDate < values.startDate) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["renewalDate"],
+        message: "The renewal date cannot be before the start date.",
+      });
+    }
+  });
+
+type Values = z.infer<typeof schema>;
+
+const FIELDS = [
+  "name",
+  "category",
+  "plan",
+  "amount",
+  "frequency",
+  "startDate",
+  "renewalDate",
+  "status",
+  "paymentMethod",
+  "paymentAccount",
+  "website",
+  "reminderTiming",
+  "notes",
+] as const;
+
+/** Keep a value the record already has even when it is not one of the standard choices. */
+const withCurrent = (options: readonly string[], current: string | undefined) =>
+  current && !options.includes(current) ? [current, ...options] : [...options];
+
+/** Add a subscription, or edit one when `item` is given. */
 export function SubscriptionForm({
   item,
   onClose,
-  onSave,
+  onSaved,
 }: {
   item?: Subscription;
   onClose: () => void;
-  onSave: (item: Subscription) => void;
+  onSaved: (saved: Subscription, created: boolean) => void;
 }) {
-  const [submitted, setSubmitted] = useState(false);
-  const [values, setValues] = useState({
-    name: item?.name || "",
-    category: item?.category || "",
-    amount: item ? String(item.amount) : "",
-    frequency: item?.frequency || "",
-    start: item?.start ? item.start : "",
-    renewal: item?.renewalISO || "",
-    status: item?.status || "Active",
-    plan: item?.plan || "",
-    payment: item?.payment || "",
-    account: item?.account || "",
-    website: item?.website || "",
-    reminder: item?.reminder ?? true,
-    reminderTiming: item?.reminderTiming || "3 days before",
-    notes: item?.notes || "",
+  const create = useCreateSubscription();
+  const update = useUpdateSubscription(true);
+  const pending = create.isPending || update.isPending;
+  const {
+    register,
+    handleSubmit,
+    setError,
+    setValue,
+    control,
+    formState: { errors },
+  } = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      name: item?.name ?? "",
+      category: item?.category ?? "",
+      plan: item?.plan ?? "",
+      amount: item ? String(item.amount) : "",
+      frequency: item?.frequency ?? ("" as Values["frequency"]),
+      startDate: item?.startDate ?? "",
+      renewalDate: item?.renewalDate ?? "",
+      status: item?.status ?? "Active",
+      paymentMethod: item?.paymentMethod ?? "",
+      paymentAccount: item?.paymentAccount ?? "",
+      website: item?.website ?? "",
+      reminderEnabled: item?.reminderEnabled ?? true,
+      reminderTiming: item?.reminderTiming ?? "3 days before",
+      notes: item?.notes ?? "",
+    },
   });
+  const reminderEnabled = useWatch({ control, name: "reminderEnabled" });
 
-  const set = (key: keyof typeof values, value: string | boolean) =>
-    setValues((current) => ({ ...current, [key]: value }));
-
-  const required = [
-    "name",
-    "category",
-    "amount",
-    "frequency",
-    "start",
-    "renewal",
-    "status",
-  ] as const;
-  const invalid = (key: (typeof required)[number]) => submitted && !values[key];
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setSubmitted(true);
-    if (required.some((key) => !values[key])) return;
-    const parsedDate = new Date(`${values.renewal}T12:00:00`);
-    onSave({
-      id: item?.id || Date.now(),
-      name: values.name,
-      initials: values.name.slice(0, 2).toUpperCase(),
-      brand: item?.brand || "generic",
-      category: values.category,
-      plan: values.plan || "Standard",
-      amount: Number(values.amount),
-      frequency: values.frequency as BillingFrequency,
-      renewal: parsedDate.toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
-      renewalISO: values.renewal,
-      start: values.start.includes("-")
-        ? new Date(`${values.start}T12:00:00`).toLocaleDateString("en-GB", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          })
-        : values.start,
-      status: values.status as SubscriptionStatus,
-      payment: values.payment || "Other",
-      account: values.account || "Not specified",
-      website: values.website,
-      reminder: values.reminder,
-      reminderTiming: values.reminderTiming,
-      notes: values.notes || "No notes added.",
-    });
+  const onSubmit = (values: Values) => {
+    const input = { ...values, amount: Number(values.amount) };
+    const callbacks = {
+      onSuccess: (saved: Subscription) => onSaved(saved, !item),
+      onError: (error: unknown) => applyApiError(error, setError, FIELDS, "Couldn't save the subscription."),
+    };
+    if (item) update.mutate({ id: item.id, input }, callbacks);
+    else create.mutate(input, callbacks);
   };
 
   return (
@@ -107,159 +130,112 @@ export function SubscriptionForm({
           ? "Update this recurring payment and renewal details."
           : "Track a recurring payment and its next renewal."
       }
-      onSubmit={submit}
+      onSubmit={handleSubmit(onSubmit)}
       onClose={onClose}
     >
       <FormGrid>
-        <Field label="Subscription name" required error={invalid("name") && "Enter a subscription name."}>
-          <Input
-            invalid={invalid("name")}
-            value={values.name}
-            onChange={(event) => set("name", event.target.value)}
-            placeholder="e.g. Netflix"
-          />
+        <Field label="Subscription name" required error={errors.name?.message}>
+          <Input invalid={!!errors.name} placeholder="e.g. Netflix" {...register("name")} />
         </Field>
         <FormRow>
-          <Field label="Category" required>
-            <FormSelect
-              invalid={invalid("category")}
-              value={values.category}
-              onChange={(event) => set("category", event.target.value)}
-            >
+          <Field label="Category" required error={errors.category?.message}>
+            <FormSelect invalid={!!errors.category} {...register("category")}>
               <option value="">Select category</option>
-              {subscriptionCategories.map((category) => (
+              {withCurrent(subscriptionCategories, item?.category).map((category) => (
                 <option key={category}>{category}</option>
               ))}
             </FormSelect>
           </Field>
-          <Field label="Plan name" optional>
-            <Input
-              value={values.plan}
-              onChange={(event) => set("plan", event.target.value)}
-              placeholder="e.g. Premium"
-            />
+          <Field label="Plan name" optional error={errors.plan?.message}>
+            <Input placeholder="e.g. Premium" {...register("plan")} />
           </Field>
         </FormRow>
         <FormRow>
-          <Field label="Amount in INR" required>
+          <Field label="Amount in INR" required error={errors.amount?.message}>
             <AffixInput
               prefix="₹"
               type="number"
-              min="1"
-              invalid={invalid("amount")}
-              value={values.amount}
-              onChange={(event) => set("amount", event.target.value)}
+              min="0.01"
+              step="0.01"
+              inputMode="decimal"
+              invalid={!!errors.amount}
               placeholder="0.00"
+              {...register("amount")}
             />
           </Field>
-          <Field label="Billing frequency" required>
-            <FormSelect
-              invalid={invalid("frequency")}
-              value={values.frequency}
-              onChange={(event) => set("frequency", event.target.value)}
-            >
+          <Field label="Billing frequency" required error={errors.frequency?.message}>
+            <FormSelect invalid={!!errors.frequency} {...register("frequency")}>
               <option value="">Select frequency</option>
-              <option>Weekly</option>
-              <option>Monthly</option>
-              <option>Quarterly</option>
-              <option>Yearly</option>
+              {billingFrequencies.map((frequency) => (
+                <option key={frequency}>{frequency}</option>
+              ))}
             </FormSelect>
           </Field>
         </FormRow>
         <FormRow>
-          <Field label="Start date" required>
-            <Input
-              invalid={invalid("start")}
-              type={values.start.includes("-") || !values.start ? "date" : "text"}
-              value={values.start}
-              onChange={(event) => set("start", event.target.value)}
-            />
+          <Field label="Start date" required error={errors.startDate?.message}>
+            <Input type="date" invalid={!!errors.startDate} {...register("startDate")} />
           </Field>
-          <Field label="Next renewal date" required>
-            <Input
-              invalid={invalid("renewal")}
-              type="date"
-              value={values.renewal}
-              onChange={(event) => set("renewal", event.target.value)}
-            />
+          <Field label="Next renewal date" required error={errors.renewalDate?.message}>
+            <Input type="date" invalid={!!errors.renewalDate} {...register("renewalDate")} />
           </Field>
         </FormRow>
         <FormRow>
-          <Field label="Status" required>
-            <FormSelect value={values.status} onChange={(event) => set("status", event.target.value)}>
-              <option>Active</option>
-              <option>Trial</option>
-              <option>Paused</option>
-              <option>Cancelled</option>
-              <option>Expiring soon</option>
+          <Field label="Status" required error={errors.status?.message}>
+            <FormSelect {...register("status")}>
+              {subscriptionStatuses.map((status) => (
+                <option key={status}>{status}</option>
+              ))}
             </FormSelect>
           </Field>
-          <Field label="Payment method" optional>
-            <FormSelect value={values.payment} onChange={(event) => set("payment", event.target.value)}>
+          <Field label="Payment method" optional error={errors.paymentMethod?.message}>
+            <FormSelect {...register("paymentMethod")}>
               <option value="">Select method</option>
-              <option>UPI</option>
-              <option>Credit Card</option>
-              <option>Debit Card</option>
-              <option>Bank Transfer</option>
-              <option>Other</option>
+              {withCurrent(subscriptionPaymentMethods, item?.paymentMethod).map((method) => (
+                <option key={method}>{method}</option>
+              ))}
             </FormSelect>
           </Field>
         </FormRow>
         <FormRow>
-          <Field label="Payment account" optional>
-            <FormSelect value={values.account} onChange={(event) => set("account", event.target.value)}>
-              <option value="">Select account</option>
-              <option>HDFC Regalia • 4821</option>
-              <option>Axis Ace • 3390</option>
-              <option>ICICI Debit • 1074</option>
-              <option>Google Pay • sourav@okhdfcbank</option>
-            </FormSelect>
+          <Field label="Payment account" optional error={errors.paymentAccount?.message}>
+            <Input placeholder="e.g. HDFC card ending 4821" {...register("paymentAccount")} />
           </Field>
-          <Field label="Website or service URL" optional>
-            <Input
-              value={values.website}
-              onChange={(event) => set("website", event.target.value)}
-              placeholder="service.com"
-            />
+          <Field label="Website or service URL" optional error={errors.website?.message}>
+            <Input placeholder="service.com" {...register("website")} />
           </Field>
         </FormRow>
         <FormRow>
           <CheckTile
             title="Renewal reminder"
             description="Notify me before this payment renews."
-            checked={values.reminder}
-            onChange={(checked) => set("reminder", checked)}
+            checked={reminderEnabled}
+            onChange={(checked) => setValue("reminderEnabled", checked)}
           />
           <Field label="Reminder timing">
-            <FormSelect
-              value={values.reminderTiming}
-              disabled={!values.reminder}
-              onChange={(event) => set("reminderTiming", event.target.value)}
-            >
-              <option>1 day before</option>
-              <option>3 days before</option>
-              <option>7 days before</option>
-              <option>30 days before</option>
+            <FormSelect disabled={!reminderEnabled} {...register("reminderTiming")}>
+              {reminderTimings.map((timing) => (
+                <option key={timing}>{timing}</option>
+              ))}
             </FormSelect>
           </Field>
         </FormRow>
-        <Field
-          label="Notes"
-          optional
-          error={submitted && required.some((key) => !values[key]) && "Complete all required fields before saving."}
-        >
-          <Textarea
-            value={values.notes}
-            onChange={(event) => set("notes", event.target.value)}
-            placeholder="Add any helpful context..."
-          />
+        <Field label="Notes" optional error={errors.notes?.message}>
+          <Textarea placeholder="Add any helpful context..." {...register("notes")} />
         </Field>
+        {errors.root && (
+          <p role="alert" className="rounded-sm bg-destructive-soft p-2.5 text-xs text-destructive">
+            {errors.root.message}
+          </p>
+        )}
       </FormGrid>
       <DialogFooter>
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit">{item ? "Save changes" : "Save subscription"}</Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving..." : item ? "Save changes" : "Save subscription"}
+        </Button>
       </DialogFooter>
     </FormModal>
   );

@@ -31,34 +31,26 @@ import {
   type SegmentOption,
 } from "@/shared/ui/layout";
 import { Select } from "@/shared/ui/Select";
-import { Skeleton } from "@/shared/ui/Skeleton";
 import { StatCard, StatGrid } from "@/shared/ui/StatCard";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { ActionMenu, type ActionMenuItem } from "@/shared/ui/ActionMenu";
 import { CellMain, CellStack, DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { ListSkeleton, LoadError } from "@/shared/ui/QueryStates";
 import { toast } from "@/shared/ui/toast";
 import { exportCsv } from "@/shared/lib/export-csv";
-import { formatDate } from "@/shared/lib/format";
+import { formatDate, todayISO } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
+import { formatTime, priorities, reminderCategories, reminderStatuses } from "./constants";
 import {
-  REMINDERS_TODAY,
-  formatTime,
-  priorities,
-  reminderCategories,
-  reminderDays,
-  reminderStatuses,
-  type Reminder,
-  type ReminderStatus,
-} from "./data";
-import {
+  useCompleteReminder,
   useCreateReminder,
   useDeleteReminder,
+  useReminderSummary,
   useReminders,
-  useSetReminderStatus,
-  useUpdateReminder,
+  useSnoozeReminder,
 } from "./hooks";
-import type { NewReminder } from "./api";
+import type { Reminder } from "./types";
 import { ReminderCalendar } from "./components/ReminderCalendar";
 import { ReminderDrawer } from "./components/ReminderDrawer";
 import { ReminderForm } from "./components/ReminderForm";
@@ -79,11 +71,15 @@ const viewOptions: SegmentOption<ReminderView>[] = [
 
 type FormState = Reminder | "new" | null;
 
+const plural = (n: number) => `${n} ${n === 1 ? "reminder" : "reminders"}`;
+const money = (n: number | undefined) => (n === undefined ? "—" : plural(n));
+
 export function RemindersPage() {
-  const { data: reminders = [], isLoading } = useReminders();
+  const { data: reminders = [], isPending, isError, refetch } = useReminders();
+  const { data: summary } = useReminderSummary();
   const createReminder = useCreateReminder();
-  const updateReminder = useUpdateReminder();
-  const setStatusMutation = useSetReminderStatus();
+  const completeReminder = useCompleteReminder();
+  const snoozeReminder = useSnoozeReminder();
   const deleteReminder = useDeleteReminder();
 
   const [query, setQuery] = useState("");
@@ -93,79 +89,83 @@ export function RemindersPage() {
   const [dateRange, setDateRange] = useState<string>(ALL.date);
   const [sort, setSort] = useState("Due date");
   const [view, setView] = useState<ReminderView>("list");
-  const [month, setMonth] = useState(REMINDERS_TODAY.slice(0, 7));
-  const [selectedDate, setSelectedDate] = useState<string | null>(REMINDERS_TODAY);
+  const [month, setMonth] = useState(() => todayISO().slice(0, 7));
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => todayISO());
   const [form, setForm] = useState<FormState>(null);
   const [selected, setSelected] = useState<Reminder | null>(null);
   const [deleting, setDeleting] = useState<Reminder | null>(null);
 
   const visible = useMemo(() => {
     const needle = query.toLowerCase();
-    const filtered = reminders.filter((item) => {
-      const days = reminderDays(item);
-      return (
+    const filtered = reminders.filter(
+      (item) =>
         `${item.title} ${item.related} ${item.category}`.toLowerCase().includes(needle) &&
         (category === ALL.category || item.category === category) &&
         (status === ALL.status || item.status === status) &&
         (priority === ALL.priority || item.priority === priority) &&
+        // The date filters read the server's status, so they agree with what each row shows.
         (dateRange === ALL.date ||
-          (dateRange === "Today" && days === 0) ||
-          (dateRange === "Next 7 days" && days >= 0 && days <= 7) ||
-          (dateRange === "Overdue" && item.status === "Overdue"))
-      );
-    });
+          (dateRange === "Today" && item.status === "Due today") ||
+          (dateRange === "Next 7 days" && (item.status === "Due today" || item.status === "Upcoming")) ||
+          (dateRange === "Overdue" && item.status === "Overdue")),
+    );
     if (sort === "Priority")
       return [...filtered].sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority));
     if (sort === "Name") return [...filtered].sort((a, b) => a.title.localeCompare(b.title));
-    return [...filtered].sort((a, b) => a.dueISO.localeCompare(b.dueISO));
+    return filtered; // the server already orders by due date and time
   }, [reminders, query, category, status, priority, dateRange, sort]);
 
-  const count = (value: ReminderStatus) => reminders.filter((item) => item.status === value).length;
-  const plural = (n: number) => `${n} ${n === 1 ? "reminder" : "reminders"}`;
-
-  const saveReminder = (input: NewReminder) => {
-    if (form && form !== "new") {
-      updateReminder.mutate({ ...form, ...input });
-      toast.success("Reminder updated");
-    } else {
-      createReminder.mutate(input);
-      toast.success("Reminder added successfully");
-    }
-    setForm(null);
+  const complete = (reminder: Reminder) => {
+    completeReminder.mutate(
+      { id: reminder.id, dueDate: reminder.dueDate },
+      {
+        onSuccess: (done) =>
+          toast.success(
+            done.next
+              ? `Marked as completed. Next one is on ${formatDate(done.next.dueDate)}`
+              : "Reminder marked as completed",
+          ),
+      },
+    );
     setSelected(null);
   };
 
-  const changeStatus = (reminder: Reminder, next: ReminderStatus) => {
-    setStatusMutation.mutate({ reminder, status: next });
+  const snooze = (reminder: Reminder, days: number) => {
+    snoozeReminder.mutate(
+      { id: reminder.id, days },
+      { onSuccess: () => toast.success(days === 1 ? "Snoozed for a day" : `Snoozed for ${days} days`) },
+    );
     setSelected(null);
-    toast.success(next === "Completed" ? "Reminder marked as completed" : "Reminder snoozed");
   };
 
-  const duplicateReminder = (reminder: Reminder) => {
-    createReminder.mutate({
-      title: `${reminder.title} copy`,
-      description: reminder.description,
-      related: reminder.related,
-      category: reminder.category,
-      dueISO: reminder.dueISO,
-      time: reminder.time,
-      priority: reminder.priority,
-      repeat: reminder.repeat,
-      notification: reminder.notification,
-      enabled: reminder.enabled,
-      notes: reminder.notes,
-    });
-    toast.success("Reminder duplicated");
-  };
+  const duplicate = (reminder: Reminder) =>
+    createReminder.mutate(
+      {
+        title: `${reminder.title} copy`,
+        description: reminder.description,
+        related: reminder.related,
+        category: reminder.category,
+        dueDate: reminder.dueDate,
+        dueTime: reminder.dueTime,
+        priority: reminder.priority,
+        repeat: reminder.repeat,
+        notification: reminder.notification,
+        enabled: reminder.enabled,
+        notes: reminder.notes,
+      },
+      { onSuccess: () => toast.success("Reminder duplicated") },
+    );
 
   const confirmDelete = () => {
-    if (deleting) deleteReminder.mutate(deleting.id);
-    setDeleting(null);
+    if (!deleting) return;
+    deleteReminder.mutate(deleting.id, {
+      onSuccess: () => toast.success("Reminder deleted"),
+      onSettled: () => setDeleting(null),
+    });
     setSelected(null);
-    toast.success("Reminder deleted");
   };
 
-  const editReminder = (reminder: Reminder) => {
+  const edit = (reminder: Reminder) => {
     setSelected(null);
     setForm(reminder);
   };
@@ -177,8 +177,8 @@ export function RemindersPage() {
         item.title,
         item.related,
         item.category,
-        formatDate(item.dueISO),
-        formatTime(item.time),
+        formatDate(item.dueDate),
+        formatTime(item.dueTime),
         item.priority,
         item.status,
       ]),
@@ -194,14 +194,15 @@ export function RemindersPage() {
 
   const menuItems = (item: Reminder): ActionMenuItem[] => [
     { label: "View details", icon: ExternalLink, onSelect: () => setSelected(item) },
-    { label: "Edit reminder", icon: Pencil, onSelect: () => editReminder(item) },
+    { label: "Edit reminder", icon: Pencil, onSelect: () => edit(item) },
     ...(item.status === "Completed"
       ? []
       : [
-          { label: "Mark completed", icon: Check, onSelect: () => changeStatus(item, "Completed") },
-          { label: "Snooze", icon: Clock3, onSelect: () => changeStatus(item, "Snoozed") },
+          { label: "Mark completed", icon: Check, onSelect: () => complete(item) },
+          { label: "Snooze for a day", icon: Clock3, onSelect: () => snooze(item, 1) },
+          { label: "Snooze for a week", icon: Clock3, onSelect: () => snooze(item, 7) },
         ]),
-    { label: "Duplicate", icon: Copy, onSelect: () => duplicateReminder(item) },
+    { label: "Duplicate", icon: Copy, onSelect: () => duplicate(item) },
     { label: "Delete reminder", icon: Trash2, danger: true, onSelect: () => setDeleting(item) },
   ];
 
@@ -223,19 +224,21 @@ export function RemindersPage() {
           </>
         }
       />
+
       <StatGrid>
-        <StatCard icon={BellRing} label="Due today" value={plural(count("Due today"))} detail="Require attention today" tone="amber" />
-        <StatCard icon={CalendarClock} label="Upcoming" value={plural(count("Upcoming"))} detail="Due within the next 7 days" tone="indigo" />
-        <StatCard icon={CircleAlert} label="Overdue" value={plural(count("Overdue"))} detail="Need attention" tone="rose" />
-        <StatCard icon={CalendarCheck} label="Completed" value={plural(count("Completed"))} detail="Marked as done" tone="emerald" />
+        <StatCard icon={BellRing} label="Due today" value={money(summary?.dueToday)} detail="Require attention today" tone="amber" />
+        <StatCard icon={CalendarClock} label="Upcoming" value={money(summary?.upcoming)} detail="Due within the next 7 days" tone="indigo" />
+        <StatCard icon={CircleAlert} label="Overdue" value={money(summary?.overdue)} detail="Need attention" tone="rose" />
+        <StatCard icon={CalendarCheck} label="Completed" value={money(summary?.completed)} detail="Marked as done" tone="emerald" />
       </StatGrid>
+
       <Card>
         <CardHeader
           title="My reminders"
           subtitle="Keep important payments, renewals, and tasks on schedule."
           action={
             <Badge shape="pill" tone="indigo">
-              {reminders.filter((item) => item.status !== "Completed").length} active
+              {summary ? summary.active : "—"} active
             </Badge>
           }
         />
@@ -274,19 +277,10 @@ export function RemindersPage() {
             <IconToggle value={view} onChange={setView} options={viewOptions} label="Change view" />
           </ToolbarFilters>
         </Toolbar>
-        {isLoading ? (
-          <div role="status" aria-label="Loading reminders" className="grid gap-3 border-t border-border p-4">
-            {[0, 1, 2, 3].map((row) => (
-              <div key={row} className="flex items-center gap-3">
-                <Skeleton className="size-7.25 shrink-0" />
-                <span className="grid flex-1 gap-1.5">
-                  <Skeleton className="h-3 w-1/3" />
-                  <Skeleton className="h-2.5 w-1/2" />
-                </span>
-                <Skeleton className="h-5 w-16" />
-              </div>
-            ))}
-          </div>
+        {isPending ? (
+          <ListSkeleton label="Loading reminders" rows={4} />
+        ) : isError ? (
+          <LoadError what="reminders" onRetry={() => void refetch()} />
         ) : visible.length === 0 ? (
           <EmptyState
             icon={reminders.length === 0 ? BellRing : Search}
@@ -349,17 +343,17 @@ export function RemindersPage() {
                     <CellMain
                       icon={<ReminderIcon category={item.category} />}
                       title={item.title}
-                      subtitle={<span className="line-clamp-1">{item.description}</span>}
+                      subtitle={<span className="line-clamp-1">{item.description || "No description"}</span>}
                     />
                   </TD>
                   <TD label="Related item" hideOnMobile>
-                    {item.related}
+                    {item.related || "—"}
                   </TD>
                   <TD label="Category" hideOnMobile>
                     <Badge>{item.category}</Badge>
                   </TD>
                   <TD label="Due date">
-                    <CellStack primary={formatDate(item.dueISO)} secondary={formatTime(item.time)} />
+                    <CellStack primary={formatDate(item.dueDate)} secondary={formatTime(item.dueTime)} />
                   </TD>
                   <TD label="Priority">
                     <Badge tone={priorityTone(item.priority)}>{item.priority}</Badge>
@@ -375,25 +369,29 @@ export function RemindersPage() {
             </TBody>
           </DataTable>
         )}
-        {view === "list" && !isLoading && (
+        {view === "list" && !isPending && !isError && (
           <TableFooter shown={visible.length} total={reminders.length} noun="reminders" />
         )}
       </Card>
+
       {form && (
         <ReminderForm
           reminder={form === "new" ? undefined : form}
           defaultDate={view === "calendar" && selectedDate ? selectedDate : undefined}
           onClose={() => setForm(null)}
-          onSave={saveReminder}
+          onSaved={(_saved, created) => {
+            setForm(null);
+            toast.success(created ? "Reminder added successfully" : "Reminder updated");
+          }}
         />
       )}
       {selected && (
         <ReminderDrawer
           reminder={selected}
           onClose={() => setSelected(null)}
-          onComplete={() => changeStatus(selected, "Completed")}
-          onEdit={() => editReminder(selected)}
-          onSnooze={() => changeStatus(selected, "Snoozed")}
+          onComplete={() => complete(selected)}
+          onEdit={() => edit(selected)}
+          onSnooze={() => snooze(selected, 1)}
           onDelete={() => {
             setDeleting(selected);
             setSelected(null);
