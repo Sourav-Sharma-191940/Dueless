@@ -1,0 +1,19 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["**/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "DJ", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, and use throwaway passwords.
+"**/tests/*" = ["S101", "S105", "S106"]
+"conftest.py" = ["S105", "S106"]
+
+[tool.pytest.ini_options]
+python_files = ["test_*.py"]
+testpaths = ["apps"]
+# --ds beats a DJANGO_SETTINGS_MODULE left in the environment, so tests can never run on
+# prod settings by accident.
+addopts = "-ra --strict-markers --ds=config.settings.test"
