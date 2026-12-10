@@ -55,7 +55,7 @@ python manage.py runserver  # http://localhost:8000/api/v1/health
 
 | Command | What it does |
 | --- | --- |
-| `python -m pytest` | Run the tests (creates and drops a `test_*` database) |
+| `python -m pytest` | Run the tests: needs `TEST_DATABASE_URL` (a throwaway Postgres, never Supabase). GitHub Actions runs them on every push |
 | `ruff check . && ruff format --check .` | Lint and format check |
 | `python manage.py check --deploy` | Production security checklist (set `DJANGO_SETTINGS_MODULE=config.settings.prod` and the prod variables first) |
 

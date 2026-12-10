@@ -1,6 +1,6 @@
 # Dueless: handoff for a new chat
 
-> **Renamed from Zorvo to Dueless on 9 Dec 2026** (name and domain checks are in the chat that day). Not yet renamed, on purpose: the local database and role (`zorvo`; the cloud staging/production databases will be created as `dueless`), the repo folder `~/Documents/Zorvo` (moving it breaks `backend/.venv`, which stores absolute paths) and the GitHub repo name. Domains to buy: `dueless.app`, `getdueless.com` (`dueless.com` is parked, possibly for sale; `dueless.in` unconfirmed). Indian trademark search (classes 9, 36, 42) still to do.
+> **Renamed from Zorvo to Dueless on 9 Dec 2026** (name and domain checks are in the chat that day). Not yet renamed, on purpose: the repo folder `~/Documents/Zorvo` (moving it breaks `backend/.venv`, which stores absolute paths) and the GitHub repo name. Domains to buy: `dueless.app`, `getdueless.com` (`dueless.com` is parked, possibly for sale; `dueless.in` unconfirmed). Indian trademark search (classes 9, 36, 42) still to do.
 
 Paste this file (or point the assistant at it) at the start of a new session. It says what exists, how to run it, the conventions to follow, and exactly what to do next. Facts below were verified on 1 Dec 2026 unless marked otherwise. **Section 10 holds the backlog and research the user asked to be recorded for the next sessions; read it before planning.**
 
@@ -35,14 +35,9 @@ Verification at the last checkpoint: backend 531 tests pass (loans 93, documents
 
 ## 3. Run it locally
 
-Postgres 16 (Homebrew) must be running. It was started with `pg_ctl` (not `brew services`), so it will not survive a reboot:
+**There is no local Postgres (removed 10 Dec 2026, along with pgAdmin).** The app, run on the laptop, uses the Supabase staging database through `DATABASE_URL` in `backend/.env` (see 10.5). Production is undecided.
 
-```bash
-export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"
-pg_ctl -D /opt/homebrew/var/postgresql@16 -l /tmp/pg16.log start
-```
-
-Database `zorvo`, role `zorvo`; the password is only in `backend/.env` and `~/.pgpass` (see 10.5). The test database is created and dropped by pytest. A **different** database `smartbill` exists on the same server and belongs to something else: do not touch it.
+**Tests run on GitHub Actions** (`.github/workflows/backend-tests.yml`) on every push to `main` and every pull request, against a throwaway Postgres that lives only for that run. `config/settings/test.py` refuses to start without `TEST_DATABASE_URL` and refuses any Supabase address, so tests can never touch real data. Locally, only `ruff`, `tsc` and `eslint` run.
 
 **Port 3000 is taken by another project** ("Shubh Hyundai Dashboard", a different Next app talking to a backend on 5050). Never kill it. Dueless runs on **3100**:
 
@@ -60,11 +55,11 @@ The backend's dev default only allows origin `http://localhost:3000`, hence the 
 Checks:
 
 ```bash
-cd backend && source .venv/bin/activate && python -m pytest -q && ruff check . && ruff format --check .
+cd backend && source .venv/bin/activate && ruff check . && ruff format --check .   # pytest runs on GitHub Actions
 cd frontend && npx tsc --noEmit && npx eslint
 ```
 
-Test accounts created during checks were deleted. The `zorvo` database currently holds only the user's own account. **Database credentials and how to look inside the database are in section 10.5.**
+Test accounts created during checks were deleted. Staging currently holds only the user's own account. **Database credentials and how to look inside the database are in section 10.5.**
 
 ## 4. Backend structure
 
@@ -221,23 +216,16 @@ Everything here is a **proposal, not a decision**. Each item says what exists to
 
 ### 10.5 PostgreSQL: credentials and looking inside the database
 
-- **Access is password-protected (since 8 Dec 2026).** `pg_hba.conf` uses `scram-sha-256` for every connection (the old all-`trust` file is kept as `pg_hba.conf.trust-backup-20261208` in the data folder). Two logins: **`souravsharma`** (the user's own superuser, for looking at any database) and **`zorvo`** (the app's role, owner of database `zorvo`, can create databases so pytest works). Only these two may connect to `zorvo` (`CONNECT` revoked from `PUBLIC`). Both passwords live only in `~/.pgpass` (mode 600, read automatically by psql and most GUIs); the app's is also in `backend/.env` as `DATABASE_URL`. Never write them into the repo. To change one: `psql -h localhost -d postgres` then `\password zorvo`, and update `~/.pgpass` and `backend/.env`. Host `localhost`, port `5432`. Tests use a throwaway `test_zorvo` that pytest creates and drops. The database `smartbill` on the same server belongs to another project: never touch it.
-- **Command line** (`psql` is not on the PATH by default):
-  ```bash
-  export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"
-  psql -h localhost -d zorvo              # as yourself (password from ~/.pgpass)
-  psql -h localhost -U zorvo -d zorvo     # as the app's role
-  ```
-  Inside psql: `\dt` list tables, `\d loans_loan` columns, constraints and indexes of one table, `\di` indexes, `\l` databases, `select * from loans_loan limit 5;`, `\q` quit.
-- **Tables today:** `accounts_user`, `workspaces_workspace`, `workspaces_workspacemember`, `transactions_transaction`, `loans_loan`, `loans_loaninstallment`, `loans_loanpayment`, `subscriptions_subscription`, `bills_bill`, `bills_billpayment`, `documents_document`, `documents_workspacestorage`, `reminders_reminder`, plus Django's `auth_*`, `django_*` and `accounts_user_groups`/`_user_permissions` tables. Analytics and Dashboard have no tables.
-- **Through Django** (from `backend/` with the venv on): `python manage.py dbshell` (opens psql), `python manage.py showmigrations`, `python manage.py sqlmigrate loans 0002` (the SQL a migration runs), `python manage.py inspectdb`, `python manage.py shell` (use the models).
-- **GUI tools:** TablePlus, DBeaver, pgAdmin or DataGrip, with the settings above. An ER diagram: DBeaver can draw one, or add `django-extensions` and run `graph_models` (needs Graphviz). The models in each app's `models.py` are the source of truth.
+- **The only database is Supabase staging** (project dueless-staging, Mumbai). The app connects through the Session pooler as the limited role `dueless_app`, which owns schema `dueless`. Its password is only in `backend/.env` (`DATABASE_URL`) and `~/.pgpass` (mode 600). The Supabase admin login is kept by the user, not on disk. Never write a password into the repo.
+- **Look inside:** the Supabase dashboard (Table Editor, SQL Editor), or from `backend/` with the venv on: `python manage.py dbshell` needs `psql`, which is no longer installed, so use `python manage.py shell` (the models) instead.
+- **Tables today:** `accounts_user`, `workspaces_workspace`, `workspaces_workspacemember`, `transactions_transaction`, `loans_loan`, `loans_loaninstallment`, `loans_loanpayment`, `subscriptions_subscription`, `bills_bill`, `bills_billpayment`, `documents_document`, `documents_workspacestorage`, `reminders_reminder`, plus Django's `auth_*` and `django_*` tables. Analytics and Dashboard have no tables.
+- **Through Django:** `python manage.py showmigrations`, `python manage.py sqlmigrate loans 0003`, `python manage.py shell`. The models in each app's `models.py` are the source of truth.
 
 ### 10.6 Test and production databases (and staging)
 
-- **Today:** one development database (`zorvo`). pytest uses its own temporary database, so tests never touch `zorvo`. The database is chosen only by the `DATABASE_URL` environment variable, and the settings module by `DJANGO_SETTINGS_MODULE` (`dev`, `test`, `prod`).
+- **Today:** Supabase staging serves local development and staging. Tests use a fresh Postgres per GitHub Actions run and never touch Supabase. The database is chosen only by the `DATABASE_URL` environment variable, and the settings module by `DJANGO_SETTINGS_MODULE` (`dev`, `test`, `prod`).
 - **Proposal (four environments):**
-  1. **Local:** `zorvo` on the laptop, dev settings.
+  1. **Local:** the laptop runs the app against Supabase staging (no local database).
   2. **Test/CI:** a fresh database per run (a Postgres service container in GitHub Actions). Never reused.
   3. **Staging:** its own RDS instance, its own S3 bucket, its own Google OAuth client, its own secrets and encryption key, filled with fake data. Browser (Playwright) runs go here, never to production.
   4. **Production:** its own RDS (backups with point-in-time recovery, deletion protection, Multi-AZ later), no direct access from laptops (use SSM or a bastion).

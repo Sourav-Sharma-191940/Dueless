@@ -21,8 +21,8 @@ def test_an_explicit_mode_wins():
     assert ssl_mode("localhost", "require") == "require"
 
 
-def test_tests_run_on_the_local_database_never_the_apps():
-    assert settings.DATABASES["default"]["HOST"] in {"localhost", "127.0.0.1"}
+def test_tests_never_run_on_supabase():
+    assert "supabase" not in settings.DATABASES["default"]["HOST"]
 
 
 def _load_prod_settings(database_url):

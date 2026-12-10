@@ -105,11 +105,11 @@ Summary cards, an expense trend, spending by category, upcoming payments across 
 | --- | --- |
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Radix UI, TanStack Query, React Hook Form + Zod |
 | Backend | Django 5.2, Django REST Framework, PostgreSQL 16, Argon2 password hashing |
-| Data | Staging database on Supabase (Mumbai). A local PostgreSQL is used only for tests |
+| Data | PostgreSQL on Supabase (Mumbai) for local development and staging. Tests run on GitHub Actions with a throwaway database |
 
 ## Getting started
 
-Requirements: Python 3.12, Node.js 20 or newer, and PostgreSQL 16 running locally (for tests).
+Requirements: Python 3.12, Node.js 20 or newer, and a Supabase database URL for `DATABASE_URL`. No local database is needed.
 
 ```bash
 # 1. Backend
@@ -129,11 +129,11 @@ npm run dev -- -p 3100        # http://localhost:3100
 Checks:
 
 ```bash
-cd backend && python -m pytest -q && ruff check . && ruff format --check .
+cd backend && ruff check . && ruff format --check .
 cd frontend && npx tsc --noEmit && npx eslint
 ```
 
-Tests never touch the app's own database. They create and drop a throwaway database on the local PostgreSQL (or the one in `TEST_DATABASE_URL`).
+The backend tests run on GitHub Actions on every push to `main` and every pull request, against a throwaway Postgres that exists only for that run. They need `TEST_DATABASE_URL` and refuse to run against Supabase, so they never touch real data.
 
 ## Project structure
 
