@@ -1,12 +1,12 @@
 # Dueless: handoff for a new chat
 
-> **Renamed from Zorvo to Dueless on 9 Dec 2026** (name and domain checks are in the chat that day). Not yet renamed, on purpose: the repo folder `~/Documents/Zorvo` (moving it breaks `backend/.venv`, which stores absolute paths) and the GitHub repo name. Domains to buy: `dueless.app`, `getdueless.com` (`dueless.com` is parked, possibly for sale; `dueless.in` unconfirmed). Indian trademark search (classes 9, 36, 42) still to do.
+> **Renamed from Zorvo to Dueless on 9 Dec 2026** (name and domain checks are in the chat that day). On 10 Dec 2026 the folder moved to `~/Documents/Dueless` (`backend/.venv` was rebuilt there). The GitHub repo was renamed to `Dueless` the same day. Domains to buy: `dueless.app`, `getdueless.com` (`dueless.com` is parked, possibly for sale; `dueless.in` unconfirmed). Indian trademark search (classes 9, 36, 42) still to do.
 
 Paste this file (or point the assistant at it) at the start of a new session. It says what exists, how to run it, the conventions to follow, and exactly what to do next. Facts below were verified on 1 Dec 2026 unless marked otherwise. **Section 10 holds the backlog and research the user asked to be recorded for the next sessions; read it before planning.**
 
 ## 1. What Dueless is
 
-A personal command center: expenses, loans/EMIs, subscriptions, bills, reminders, documents and analytics, with personal and (later) family accounts. Repo: `~/Documents/Zorvo` (GitHub: `Sourav-Sharma-191940/Zorvo`, branch `main`).
+A personal command center: expenses, loans/EMIs, subscriptions, bills, reminders, documents and analytics, with personal and (later) family accounts. Repo: `~/Documents/Dueless` (GitHub: `Sourav-Sharma-191940/Dueless`, branch `main`).
 
 - `frontend/`: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, TanStack Query, React Hook Form + Zod.
 - `backend/`: Django 5.2 LTS, DRF, PostgreSQL 16, Argon2. Modular monolith, workspace-based multi-tenancy.
