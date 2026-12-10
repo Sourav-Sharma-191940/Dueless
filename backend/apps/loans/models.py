@@ -9,8 +9,9 @@ from apps.workspaces.base import WorkspaceScopedModel
 class Loan(WorkspaceScopedModel):
     """A loan being repaid in monthly installments (EMIs).
 
-    Zorvo does not calculate interest. The user enters what the lender states (loan amount,
-    service charge, total interest, EMI) and Zorvo tracks the repayment of that total: the
+    The server does not calculate interest (the web form may suggest EMI, rate and total interest
+    from each other). It stores what is submitted (loan amount,
+    service charge, total interest, EMI, tenure) and Dueless tracks the repayment of that total: the
     schedule is the amount still to repay divided into EMIs. The terms are fixed after creation;
     prepayments are the way the balance and schedule change afterwards. Derived on read, never
     stored: status, next due date, end date, remaining installments, progress.
@@ -33,11 +34,15 @@ class Loan(WorkspaceScopedModel):
     loan_amount = models.DecimalField(max_digits=14, decimal_places=2)
     # Fees the lender added to the loan (processing, service). Repaid along with the loan amount.
     service_charge = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    # Interest over the whole loan, as stated by the lender. Zorvo never works this out.
+    # Interest over the whole loan, as stated by the lender. Dueless never works this out.
     total_interest = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    # Shown for reference only. It takes no part in any calculation.
+    # Annual rate as entered (the add form fills it from the EMI or total interest, or the other
+    # way round). The server stores it and does no maths with it; the schedule follows the EMI.
     interest_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     emi_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    # The tenure the lender states, in months. Shown as entered; the schedule follows the EMI.
+    # Null only for loans added before the field existed.
+    tenure_months = models.PositiveSmallIntegerField(null=True, blank=True)
     # Still to repay: falls with every payment. Starts at the amount entered when adding the loan.
     outstanding_amount = models.DecimalField(max_digits=14, decimal_places=2)
     start_date = models.DateField()
@@ -65,6 +70,11 @@ class Loan(WorkspaceScopedModel):
                 name="loan_outstanding_within_total",
             ),
             models.CheckConstraint(condition=models.Q(emi_amount__gt=0), name="loan_emi_positive"),
+            models.CheckConstraint(
+                condition=models.Q(tenure_months__isnull=True)
+                | (models.Q(tenure_months__gte=1) & models.Q(tenure_months__lte=480)),
+                name="loan_tenure_months_valid",
+            ),
             models.CheckConstraint(
                 condition=models.Q(interest_rate__isnull=True)
                 | (models.Q(interest_rate__gte=0) & models.Q(interest_rate__lte=100)),

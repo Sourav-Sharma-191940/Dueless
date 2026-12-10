@@ -8,7 +8,7 @@ export function LoginPage() {
   return (
     <AuthCard
       title="Welcome back"
-      subtitle="Sign in to your Personal Command Center."
+      subtitle="Sign in to Dueless."
       footer={
         <>
           New here?{" "}

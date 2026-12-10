@@ -26,10 +26,10 @@ export interface DocumentRecord {
 
 /** How the file must be sent, as decided by the storage provider. */
 export interface UploadInstruction {
-  /** "api": multipart POST to Zorvo. "direct": PUT the raw bytes to the provider. */
+  /** "api": multipart POST to Dueless. "direct": PUT the raw bytes to the provider. */
   mode: "api" | "direct";
   method: string;
-  /** A path on Zorvo's API ("api") or a full address ("direct"). */
+  /** A path on Dueless's API ("api") or a full address ("direct"). */
   url: string;
   headers: Record<string, string>;
 }
@@ -59,7 +59,7 @@ export interface DocumentSummary {
 }
 
 export interface StorageSettings {
-  /** What new documents use: Zorvo's own storage, or the workspace's Google Drive. */
+  /** What new documents use: Dueless's own storage, or the workspace's Google Drive. */
   provider: "default" | "gdrive";
   defaultProvider: "local" | "s3";
   google: {

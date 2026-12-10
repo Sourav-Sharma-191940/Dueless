@@ -11,6 +11,8 @@ export interface LoginInput {
 export interface SignupInput {
   name: string;
   email: string;
+  /** Optional; "" when not given. The server stores it as +<country code><number>. */
+  phone: string;
   password: string;
 }
 

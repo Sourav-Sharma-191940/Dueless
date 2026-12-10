@@ -1,5 +1,15 @@
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F403
-from .base import env
+from .base import DATABASES, env
+from .database import ENCRYPTED_SSL_MODES
+
+# The production database is reached over a network: refuse to start without encryption.
+if DATABASES["default"]["OPTIONS"]["sslmode"] not in ENCRYPTED_SSL_MODES:
+    raise ImproperlyConfigured(
+        "Production needs an encrypted database connection: set sslmode=require (or "
+        "verify-full) in DATABASE_URL or DB_SSLMODE."
+    )
 
 DEBUG = False
 

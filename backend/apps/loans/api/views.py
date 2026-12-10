@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import action
@@ -46,9 +47,15 @@ class LoanViewSet(WorkspaceScopedViewSet):
             context={**self.get_serializer_context(), "loan": loan},
         )
         serializer.is_valid(raise_exception=True)
-        for field, value in serializer.validated_data.items():
-            setattr(loan, field, value)
-        loan.save(update_fields=[*serializer.validated_data, "updated_at"])
+        details = dict(serializer.validated_data)
+        terms = details.pop("terms", None)
+        with transaction.atomic():
+            if terms is not None:
+                loan = services.update_loan_terms(loan, **terms)
+            for field, value in details.items():
+                setattr(loan, field, value)
+            if details:
+                loan.save(update_fields=[*details, "updated_at"])
         return Response(self._read(loan.pk))
 
     @action(detail=True, methods=["get"])
@@ -70,7 +77,7 @@ class LoanViewSet(WorkspaceScopedViewSet):
         data = dict(serializer.validated_data)
         kind = data.pop("kind")
         if kind == Kind.EMI:
-            services.pay_emi(loan, user=request.user, **data)
+            services.pay_emis(loan, user=request.user, **data)
         elif kind == Kind.PART:
             services.part_payment(loan, user=request.user, **data)
         else:

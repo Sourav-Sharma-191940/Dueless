@@ -42,7 +42,7 @@ export function ScheduleModal({ loan, onClose }: { loan: Loan; onClose: () => vo
 
       <div className="flex flex-col items-start gap-3 border-t border-border py-2.5 sm:flex-row sm:items-center sm:justify-between">
         <FilterChips options={filters} value={filter} onChange={setFilter} label="Filter installments" />
-        <small className="text-3xs text-subtle-foreground">What is still owed, divided into EMIs. No interest is added.</small>
+        <small className="text-3xs text-subtle-foreground">Every EMI of the loan. Those paid before you added it are marked Paid.</small>
       </div>
 
       <div className="overflow-hidden rounded-md border border-border">

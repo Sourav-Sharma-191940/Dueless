@@ -7,6 +7,8 @@ from pathlib import Path
 
 import environ
 
+from .database import ssl_mode
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 env = environ.Env()
@@ -61,6 +63,12 @@ APPEND_SLASH = False
 DATABASES = {"default": env.db("DATABASE_URL")}
 DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+# Encrypt the connection to any database that is not on this machine (staging and production
+# live in the cloud). A URL's own ?sslmode=... or DB_SSLMODE overrides this.
+_db_options = DATABASES["default"].setdefault("OPTIONS", {})
+_db_options["sslmode"] = ssl_mode(
+    DATABASES["default"].get("HOST"), _db_options.get("sslmode") or env("DB_SSLMODE", default="")
+)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ── Cache ───────────────────────────────────────────────────────────────────

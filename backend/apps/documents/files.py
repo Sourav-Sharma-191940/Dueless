@@ -1,4 +1,4 @@
-"""What files Zorvo accepts, and how it decides. The client's own claims (content type, size) are
+"""What files Dueless accepts, and how it decides. The client's own claims (content type, size) are
 hints only: the server fixes the content type from the extension and checks the real bytes."""
 
 import os

@@ -13,7 +13,7 @@ import { applyApiError } from "@/shared/lib/api/form-errors";
 import { formatCurrency, formatDate, todayISO } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { partPaymentModes, paymentKinds, paymentMethods } from "../constants";
-import { useRecordPayment } from "../hooks";
+import { useLoanSchedule, useRecordPayment } from "../hooks";
 import type { Loan, PaymentInput, PaymentKind } from "../types";
 
 const money = /^\d+(\.\d{1,2})?$/;
@@ -25,6 +25,7 @@ const schema = z
     paidOn: z.string().min(1, "Choose the payment date."),
     paymentMethod: z.string().min(1, "Select a payment method."),
     amount: z.string(),
+    installmentCount: z.string().refine((value) => /^[1-9]\d*$/.test(value), "Enter how many EMIs, at least 1."),
     mode: z.enum(["reduce_tenure", "reduce_emi"]),
     fee: z.string().refine((value) => value === "" || money.test(value), "Use at most two decimal places."),
     reference: z.string().max(100, "Keep it under 100 characters."),
@@ -36,7 +37,7 @@ const schema = z
     }
   });
 type Values = z.infer<typeof schema>;
-const FIELDS = ["paidOn", "paymentMethod", "amount", "mode", "fee", "reference", "notes"] as const;
+const FIELDS = ["paidOn", "paymentMethod", "amount", "installmentCount", "mode", "fee", "reference", "notes"] as const;
 
 /** Records money paid towards a loan: the next scheduled EMI, an extra part payment, or closing it. */
 export function PaymentModal({
@@ -67,14 +68,22 @@ export function PaymentModal({
       paidOn: todayISO(),
       paymentMethod: "",
       amount: "",
+      installmentCount: "1",
       mode: "reduce_tenure",
       fee: "",
       reference: "",
       notes: "",
     },
   });
-  const [loanId, kind, amount, mode] = useWatch({ control, name: ["loanId", "kind", "amount", "mode"] });
+  const [loanId, kind, amount, mode, count] = useWatch({
+    control,
+    name: ["loanId", "kind", "amount", "mode", "installmentCount"],
+  });
   const loan = loans.find((item) => item.id === loanId);
+  // The EMIs this payment covers, for the total and the "paid up to" date.
+  const schedule = useLoanSchedule(kind === "EMI" && loan ? loan.id : null);
+  const covered = (schedule.data ?? []).filter((row) => row.paidOn === null).slice(0, Number(count) || 0);
+  const coveredTotal = covered.reduce((sum, row) => sum + row.total, 0);
 
   const onSubmit = (values: Values) => {
     if (!loan) return;
@@ -88,7 +97,16 @@ export function PaymentModal({
     let input: PaymentInput;
     if (values.kind === "EMI") {
       if (loan.nextInstallmentNumber === null) return;
-      input = { ...details, kind: "EMI", installmentNumber: loan.nextInstallmentNumber };
+      if (Number(values.installmentCount) > loan.remainingInstallments) {
+        setError("installmentCount", { message: `Only ${loan.remainingInstallments} EMIs are left.` });
+        return;
+      }
+      input = {
+        ...details,
+        kind: "EMI",
+        installmentNumber: loan.nextInstallmentNumber,
+        installmentCount: Number(values.installmentCount),
+      };
     } else if (values.kind === "Part payment") {
       if (Number(values.amount) >= loan.outstandingAmount) {
         setError("amount", { message: "This clears the whole loan. Choose “Close loan” instead." });
@@ -143,10 +161,35 @@ export function PaymentModal({
         />
 
         {loan && kind === "EMI" && loan.nextInstallmentNumber !== null && loan.nextDueDate && loan.nextInstallmentAmount !== null && (
-          <div className="grid grid-cols-2 gap-2.25">
-            <InfoTile label={`Installment #${loan.nextInstallmentNumber}`} value={formatCurrency(loan.nextInstallmentAmount)} />
-            <InfoTile label="Due date" value={formatDate(loan.nextDueDate)} />
-          </div>
+          <>
+            <div className="grid grid-cols-2 gap-2.25">
+              <InfoTile label={`Installment #${loan.nextInstallmentNumber}`} value={formatCurrency(loan.nextInstallmentAmount)} />
+              <InfoTile label="Due date" value={formatDate(loan.nextDueDate)} />
+            </div>
+            <Field
+              label="Number of EMIs"
+              required
+              error={errors.installmentCount?.message}
+              hint="More than 1 pays EMIs in advance: the next due date moves on."
+            >
+              <Input
+                type="number"
+                min="1"
+                max={loan.remainingInstallments}
+                step="1"
+                inputMode="numeric"
+                invalid={!!errors.installmentCount}
+                {...register("installmentCount")}
+              />
+            </Field>
+            {Number(count) > 1 && covered.length === Number(count) && (
+              <p className="rounded-sm bg-muted px-3 py-2.25 text-xs text-muted-foreground">
+                Paying <strong className="text-foreground">{formatCurrency(coveredTotal)}</strong> for EMIs #
+                {covered[0].number}–#{covered[covered.length - 1].number}, up to{" "}
+                {formatDate(covered[covered.length - 1].dueDate)}.
+              </p>
+            )}
+          </>
         )}
 
         {loan && kind === "Part payment" && (
@@ -237,7 +280,9 @@ export function PaymentModal({
       <p className="mt-3 flex items-center gap-1.5 rounded-sm bg-primary-soft px-2.5 py-2.25 text-3xs text-primary-strong">
         <Check size="0.875rem" className="shrink-0" />
         {kind === "EMI"
-          ? "Marks the next scheduled EMI as paid."
+          ? Number(count) > 1
+            ? "Marks these EMIs as paid. Advance EMIs do not lower the interest; a part payment does."
+            : "Marks the next scheduled EMI as paid."
           : kind === "Part payment"
             ? "A charge is recorded but does not reduce what you owe."
             : "This closes the loan and cannot be undone."}

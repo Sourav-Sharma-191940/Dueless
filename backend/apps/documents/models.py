@@ -68,7 +68,7 @@ class WorkspaceStorage(models.Model):
     """
 
     class Choice(models.TextChoices):
-        DEFAULT = "default", "Zorvo storage"
+        DEFAULT = "default", "Dueless storage"
         GOOGLE_DRIVE = "gdrive", "Google Drive"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -80,7 +80,7 @@ class WorkspaceStorage(models.Model):
     # Google Drive connection. The refresh token is stored encrypted (apps.common.crypto).
     google_email = models.CharField(max_length=254, blank=True)
     google_refresh_token = models.TextField(blank=True)
-    # "Zorvo" folder in the user's Drive, and the subfolders made inside it (path -> folder id).
+    # "Dueless" folder in the user's Drive, and the subfolders made inside it (path -> folder id).
     drive_root_folder_id = models.CharField(max_length=100, blank=True)
     drive_folder_ids = models.JSONField(default=dict, blank=True)
     connected_by = models.ForeignKey(

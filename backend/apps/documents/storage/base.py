@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 class UploadInstruction:
     """How the client should send the file.
 
-    "api": POST it as multipart form data (field `file`) to `url`, a path on Zorvo's own API.
+    "api": POST it as multipart form data (field `file`) to `url`, a path on Dueless's own API.
     "direct": PUT the raw bytes to `url` with `headers`; the provider (S3) receives them directly
     and the client then confirms.
     """
@@ -39,7 +39,7 @@ class Storage(ABC):
         """Size of the stored file, or None when it is not there."""
 
     def open(self, document) -> Iterator[bytes]:
-        """The file's bytes (providers that serve through Zorvo)."""
+        """The file's bytes (providers that serve through Dueless)."""
         raise NotImplementedError
 
     def direct_url(self, document, filename: str, inline: bool) -> str | None:

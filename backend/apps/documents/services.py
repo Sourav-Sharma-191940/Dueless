@@ -38,7 +38,7 @@ def start_upload(*, workspace, user, filename: str, size_bytes: int, **fields):
 
 
 def receive_file(document: Document, uploaded_file) -> Document:
-    """Take the file for providers that upload through Zorvo, check it, store it."""
+    """Take the file for providers that upload through Dueless, check it, store it."""
     not_connected = None
     with transaction.atomic():
         locked = Document.objects.select_for_update().get(pk=document.pk)
@@ -92,7 +92,7 @@ def remove(document: Document) -> None:
 
 
 def stream_or_redirect(document: Document, *, inline: bool):
-    """The provider's direct link when it has one, else the bytes to stream through Zorvo."""
+    """The provider's direct link when it has one, else the bytes to stream through Dueless."""
     provider = storage.for_document(document)
     link = provider.direct_url(document, document.original_filename, inline)
     if link:

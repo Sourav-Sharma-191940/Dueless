@@ -11,11 +11,11 @@ export interface Loan {
   loanAmount: number;
   /** Fees the lender added to the loan. Repaid with it. */
   serviceCharge: number;
-  /** Interest over the whole loan, as the lender states it. Zorvo never works this out. */
+  /** Interest over the whole loan, as the lender states it. Dueless never works this out. */
   totalInterest: number;
   /** Loan amount + service charge + total interest: everything that must be repaid. */
   totalPayable: number;
-  /** For reference only; takes no part in any calculation. */
+  /** Annual rate. The add form links it with the EMI and total interest; the server does no maths with it. */
   interestRate: number | null;
   emiAmount: number;
   /** What is still to repay. */
@@ -24,6 +24,7 @@ export interface Loan {
   startDate: string;
   /** Due date of the last installment. */
   endDate: string | null;
+  /** The tenure the lender stated, in months. Older loans: months from start to the last EMI. */
   tenureMonths: number | null;
   /** Due date of the next unpaid installment; null once the loan is closed. */
   nextDueDate: string | null;
@@ -32,6 +33,8 @@ export interface Loan {
   remainingInstallments: number;
   /** Fees paid on part payments and prepayments, on top of the loan. */
   feesPaid: number;
+  /** True until a payment is recorded: the amounts, tenure and dates can still be corrected. */
+  termsEditable: boolean;
   /** Whole percent of the total payable repaid. */
   progress: number;
   status: LoanStatus;
@@ -39,7 +42,7 @@ export interface Loan {
   createdAt: string;
 }
 
-/** What the add form sends. The amounts define the schedule, so they cannot be edited later. */
+/** What the add form sends. The amounts define the schedule: editable only until the first payment. */
 export interface LoanInput {
   loanNumber?: string;
   name: string;
@@ -50,22 +53,27 @@ export interface LoanInput {
   totalInterest?: number;
   interestRate?: number | null;
   emiAmount: number;
+  /** As the lender states it. The last EMI settles whatever the others leave of the total. */
+  tenureMonths: number;
   /** What is still to repay today. Left out, it is the whole total payable. */
   outstandingAmount?: number;
   startDate: string;
   /** Due date of the first installment still to be paid. */
   nextDueDate: string;
+  /** EMIs already paid before adding the loan: listed as paid, numbered from 1, monthly up to `nextDueDate`. */
+  installmentsPaid?: number;
+  /** Money paid beyond those EMIs went towards EMIs ahead, so the next EMI is smaller (else: a prepayment). */
+  paidInAdvance?: boolean;
   notes?: string;
 }
 
-/** The only fields that can change after a loan is added. */
-export interface LoanEdit {
-  loanNumber?: string;
-  name?: string;
-  lender?: string;
-  type?: string;
-  interestRate?: number | null;
-  notes?: string;
+/**
+ * A change to a loan. The descriptive fields can change any time; the terms only while
+ * `termsEditable` (sending any of them rebuilds the schedule).
+ */
+export interface LoanEdit extends Partial<Omit<LoanInput, "outstandingAmount">> {
+  /** Null means the whole total payable. */
+  outstandingAmount?: number | null;
 }
 
 export interface Installment {
@@ -110,6 +118,8 @@ export type PaymentInput =
       kind: "EMI";
       /** The installment the user believes is next; the server refuses if it is not. */
       installmentNumber: number;
+      /** How many EMIs to pay from it. More than one pays EMIs in advance. */
+      installmentCount?: number;
     })
   | (PaymentDetails & {
       kind: "Part payment";

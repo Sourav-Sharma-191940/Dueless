@@ -46,7 +46,7 @@ def _require_manager(context: WorkspaceContext) -> None:
 
 
 class StorageSettingsView(APIView):
-    """GET: where this workspace keeps documents. PATCH: switch between Zorvo storage and Drive."""
+    """GET: where this workspace keeps documents. PATCH: switch Dueless storage / Drive."""
 
     permission_classes = [IsAuthenticated]
 

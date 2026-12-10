@@ -25,7 +25,7 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 const FIELDS = ["loanNumber", "interestRate", "name", "lender", "type", "notes"] as const;
 
-/** Edits the descriptive fields. The financial terms generate the schedule and are locked. */
+/** Edits the descriptive fields. The amounts and dates are in "Fix loan terms" until a payment is recorded. */
 export function EditLoanModal({
   loan,
   onClose,
@@ -67,7 +67,7 @@ export function EditLoanModal({
 
   return (
     <FormModal
-      title="Edit loan"
+      title="Edit details"
       subtitle="Update the name, lender, type or notes."
       size="sm"
       onSubmit={handleSubmit(onSubmit)}
@@ -93,7 +93,12 @@ export function EditLoanModal({
           <Field label="Loan number" optional error={errors.loanNumber?.message}>
             <Input invalid={!!errors.loanNumber} {...register("loanNumber")} />
           </Field>
-          <Field label="Interest rate (for reference)" optional error={errors.interestRate?.message}>
+          <Field
+            label="Interest rate (p.a.)"
+            optional
+            error={errors.interestRate?.message}
+            hint="Changing it here does not change the amounts or the schedule."
+          >
             <Input type="number" step="0.01" min="0" invalid={!!errors.interestRate} {...register("interestRate")} />
           </Field>
         </FormRow>
@@ -101,7 +106,9 @@ export function EditLoanModal({
           <Textarea {...register("notes")} />
         </Field>
         <p className="text-3xs text-subtle-foreground">
-          The loan amount, charges, EMI and dates are fixed because they define the repayment schedule.
+          {loan.termsEditable
+            ? "To change the amounts, EMI, tenure or dates, use “Fix loan terms”."
+            : "The amounts, EMI, tenure and dates are fixed now that a payment has been recorded: the payment history depends on them."}
         </p>
         {errors.root && (
           <p role="alert" className="rounded-sm bg-destructive-soft p-2.5 text-xs text-destructive">

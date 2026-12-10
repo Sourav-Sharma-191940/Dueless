@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emailSchema, nameSchema, passwordSchema } from "@/shared/lib/validation";
+import { emailSchema, nameSchema, passwordSchema, phoneSchema } from "@/shared/lib/validation";
 
 export const loginSchema = z.object({
   email: emailSchema,
@@ -11,6 +11,7 @@ export const signupSchema = z
   .object({
     name: nameSchema,
     email: emailSchema,
+    phone: phoneSchema,
     password: passwordSchema,
     confirmPassword: z.string().min(1, "Confirm your password."),
     terms: z.boolean().refine((value) => value, "Accept the terms to continue."),

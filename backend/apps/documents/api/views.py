@@ -55,7 +55,7 @@ class DocumentViewSet(WorkspaceScopedViewSet):
         detail=True, methods=["get", "post"], parser_classes=[MultiPartParser], url_path="content"
     )
     def content(self, request, pk=None):
-        """POST: send the file (storage that uploads via Zorvo). GET: open or download it."""
+        """POST: send the file (storage that uploads via Dueless). GET: open or download it."""
         document = self.get_object()
         if request.method == "POST":
             uploaded = request.FILES.get("file")

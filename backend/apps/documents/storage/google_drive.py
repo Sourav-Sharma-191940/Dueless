@@ -1,8 +1,8 @@
 """Google Drive as a place to keep documents.
 
-The user grants Zorvo the `drive.file` permission: Zorvo can see only the folders and files it
-created itself, nothing else in their Drive. Zorvo makes a "Zorvo" folder, then subfolders inside
-it (one per document category, and "Loans/<loan>" for loan documents).
+The user grants Dueless the `drive.file` permission: Dueless can see only the folders and files
+it created itself, nothing else in their Drive. Dueless makes a "Dueless" folder, then subfolders
+inside it (one per document category, and "Loans/<loan>" for loan documents).
 """
 
 import json
@@ -29,13 +29,13 @@ UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
 # drive.file: only files and folders this app created. `email` lets us show which account it is.
 SCOPES = "https://www.googleapis.com/auth/drive.file email"
 FOLDER_MIME = "application/vnd.google-apps.folder"
-ROOT_FOLDER_NAME = "Zorvo"
+ROOT_FOLDER_NAME = "Dueless"
 TIMEOUT = 30
 CHUNK = 256 * 1024
 
 
 class DriveAccessRevoked(Exception):
-    """Google no longer honours the stored permission (the user removed Zorvo's access)."""
+    """Google no longer honours the stored permission (the user removed Dueless's access)."""
 
 
 class DriveNotFound(Exception):
@@ -56,7 +56,7 @@ def _q(value: str) -> str:
 
 
 class DriveApi:
-    """The few Drive and OAuth calls Zorvo makes, over plain HTTPS."""
+    """The few Drive and OAuth calls Dueless makes, over plain HTTPS."""
 
     def __init__(self, session=None):
         self.http = session or requests.Session()
@@ -229,7 +229,7 @@ def drive_api() -> DriveApi:
 
 
 class GoogleDriveStorage(Storage):
-    """A workspace's documents in its own Google Drive, uploaded and read through Zorvo."""
+    """A workspace's documents in its own Google Drive, uploaded and read through Dueless."""
 
     name = "gdrive"
 
@@ -323,7 +323,7 @@ class GoogleDriveStorage(Storage):
 
 
 def connect(row, grant: Grant, user, api: DriveApi) -> None:
-    """Save a granted connection and make sure the "Zorvo" folder exists in the user's Drive."""
+    """Save a granted connection and make sure the "Dueless" folder exists in the user's Drive."""
     from django.utils import timezone
 
     root = None

@@ -18,6 +18,7 @@ export function LoanDrawer({
   onHistory,
   onPay,
   onEdit,
+  onFixTerms,
   onDelete,
 }: {
   loan: Loan;
@@ -27,7 +28,10 @@ export function LoanDrawer({
   onSchedule: () => void;
   onHistory: () => void;
   onPay: () => void;
+  /** Name, lender, number, rate and notes: any time. */
   onEdit: () => void;
+  /** The amounts, tenure and dates: only until a payment is recorded. */
+  onFixTerms: () => void;
   onDelete: () => void;
 }) {
   const closed = loan.status === "Closed";
@@ -119,8 +123,13 @@ export function LoanDrawer({
           )}
           <Button variant="secondary" onClick={onEdit}>
             <Pencil size="0.9375rem" />
-            Edit loan
+            Edit details
           </Button>
+          {loan.termsEditable && (
+            <Button variant="secondary" onClick={onFixTerms}>
+              Fix loan terms
+            </Button>
+          )}
           <Button variant="danger-ghost" onClick={onDelete}>
             <Trash2 size="0.9375rem" />
             Delete loan

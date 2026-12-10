@@ -22,18 +22,23 @@ export function SignupPage() {
     formState: { errors },
   } = useForm<SignupValues>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { name: "", email: "", password: "", confirmPassword: "", terms: false },
+    defaultValues: { name: "", email: "", phone: "", password: "", confirmPassword: "", terms: false },
   });
 
   const password = useWatch({ control, name: "password" });
   const terms = useWatch({ control, name: "terms" });
 
-  const onSubmit = ({ name, email, password }: SignupValues) =>
+  const onSubmit = ({ name, email, phone, password }: SignupValues) =>
     signup.mutate(
-      { name, email, password },
+      { name, email, phone, password },
       {
         onError: (error) =>
-          applyApiError(error, setError, ["name", "email", "password"], "Couldn't create your account. Try again."),
+          applyApiError(
+            error,
+            setError,
+            ["name", "email", "phone", "password"],
+            "Couldn't create your account. Try again.",
+          ),
       },
     );
 
@@ -62,6 +67,21 @@ export function SignupPage() {
               placeholder="you@example.com"
               invalid={!!errors.email}
               {...register("email")}
+            />
+          </Field>
+          <Field
+            label="Mobile number"
+            optional
+            error={errors.phone?.message}
+            hint="10-digit Indian number, or include the country code."
+          >
+            <Input
+              type="tel"
+              autoComplete="tel"
+              inputMode="tel"
+              placeholder="98765 43210"
+              invalid={!!errors.phone}
+              {...register("phone")}
             />
           </Field>
           <Field

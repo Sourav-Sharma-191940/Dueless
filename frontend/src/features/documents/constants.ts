@@ -24,7 +24,7 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-export const providerLabel = { local: "Zorvo storage", s3: "Zorvo storage", gdrive: "Google Drive" } as const;
+export const providerLabel = { local: "Dueless storage", s3: "Dueless storage", gdrive: "Google Drive" } as const;
 
 /** The day a document was added, in the user's own time zone. */
 export const addedOn = (createdAt: string): string =>

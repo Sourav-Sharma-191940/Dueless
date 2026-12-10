@@ -16,7 +16,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Personal Command Center",
+  title: "Dueless",
   description: "Your unified dashboard for documents, expenses, loans, and bills.",
 };
 

@@ -66,9 +66,9 @@ export function StorageSettingsModal({ onClose }: { onClose: () => void }) {
         <LoadError what="storage settings" onRetry={() => void refetch()} />
       ) : (
         <div className="grid gap-3">
-          <Option icon={<HardDrive size="1.0625rem" />} title="Zorvo storage" active={settings.provider === "default"}>
+          <Option icon={<HardDrive size="1.0625rem" />} title="Dueless storage" active={settings.provider === "default"}>
             <p className="text-xs leading-4 text-muted-foreground">
-              Files are kept in Zorvo&apos;s private storage and are only reachable by signed-in members of this
+              Files are kept in Dueless&apos;s private storage and are only reachable by signed-in members of this
               workspace.
             </p>
             {settings.provider !== "default" && (
@@ -78,24 +78,24 @@ export function StorageSettingsModal({ onClose }: { onClose: () => void }) {
                 className="justify-self-start"
                 disabled={setProvider.isPending}
                 onClick={() =>
-                  setProvider.mutate("default", { onSuccess: () => toast.success("New documents will use Zorvo storage") })
+                  setProvider.mutate("default", { onSuccess: () => toast.success("New documents will use Dueless storage") })
                 }
               >
-                Use Zorvo storage
+                Use Dueless storage
               </Button>
             )}
           </Option>
 
           <Option icon={<Cloud size="1.0625rem" />} title="Your Google Drive" active={settings.provider === "gdrive"}>
             <p className="text-xs leading-4 text-muted-foreground">
-              Zorvo makes a <strong>Zorvo</strong> folder in your Drive, with a subfolder for each kind of document
+              Dueless makes a <strong>Dueless</strong> folder in your Drive, with a subfolder for each kind of document
               (and one for each loan), and keeps your files there. You can open, move or delete them in Drive
               yourself.
             </p>
             <p className="flex items-start gap-1.5 text-2xs leading-3.5 text-subtle-foreground">
               <ShieldCheck size="0.9375rem" className="mt-px shrink-0" />
-              Zorvo asks Google only for access to files and folders it creates itself. It cannot see anything
-              else in your Drive. Files you add here pass through Zorvo&apos;s server on their way to your Drive.
+              Dueless asks Google only for access to files and folders it creates itself. It cannot see anything
+              else in your Drive. Files you add here pass through Dueless&apos;s server on their way to your Drive.
             </p>
             {!settings.google.configured ? (
               <p className="rounded-sm bg-muted px-2.5 py-2 text-xs text-muted-foreground">
@@ -143,7 +143,7 @@ export function StorageSettingsModal({ onClose }: { onClose: () => void }) {
                         Keep connected
                       </Button>
                       <p className="basis-full text-2xs text-subtle-foreground">
-                        Your files stay in your Drive, but Zorvo can no longer open them until you reconnect.
+                        Your files stay in your Drive, but Dueless can no longer open them until you reconnect.
                       </p>
                     </>
                   ) : (

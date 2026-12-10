@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
@@ -20,9 +22,43 @@ class LoginSerializer(serializers.Serializer):
         return value.strip().lower()
 
 
+_INDIAN_MOBILE = re.compile(r"[6-9]\d{9}")
+_E164 = re.compile(r"\+[1-9]\d{7,14}")
+
+
+def normalize_phone(value: str) -> str:
+    """A mobile number in international form (+919876543210), or "" when none was given.
+
+    Ten digits are an Indian mobile; anything else must start with + and a country code.
+    Spaces, dashes, dots and brackets are ignored. Raises ValidationError when it is not a number.
+    """
+    raw = value.strip()
+    if not raw:
+        return ""
+    compact = re.sub(r"[\s\-().]", "", raw)
+    if compact.startswith("00"):
+        compact = "+" + compact[2:]
+    if compact.startswith("+91"):
+        compact = compact[3:]
+        if not _INDIAN_MOBILE.fullmatch(compact):
+            raise serializers.ValidationError("Enter a valid 10-digit Indian mobile number.")
+        return "+91" + compact
+    if compact.startswith("0") and _INDIAN_MOBILE.fullmatch(compact[1:]):
+        return "+91" + compact[1:]
+    if _INDIAN_MOBILE.fullmatch(compact):
+        return "+91" + compact
+    if _E164.fullmatch(compact):
+        return compact
+    raise serializers.ValidationError(
+        "Enter a 10-digit mobile number, or include the country code (e.g. +1 415 555 0100)."
+    )
+
+
 class SignupSerializer(serializers.Serializer):
     name = serializers.CharField(min_length=2, max_length=80)
     email = serializers.EmailField(max_length=254)
+    # Optional. Not verified yet: it is for the phone (OTP) sign-in that comes later.
+    phone = serializers.CharField(max_length=25, required=False, allow_blank=True, default="")
     password = serializers.CharField(
         max_length=MAX_PASSWORD_LENGTH, trim_whitespace=False, write_only=True
     )
@@ -32,6 +68,14 @@ class SignupSerializer(serializers.Serializer):
         if User.objects.filter(email=email).exists():
             raise serializers.ValidationError("An account with this email already exists.")
         return email
+
+    def validate_phone(self, value: str) -> str:
+        phone = normalize_phone(value)
+        if phone and User.objects.filter(phone=phone).exists():
+            raise serializers.ValidationError(
+                "This mobile number is already used by another account."
+            )
+        return phone
 
     def validate(self, attrs):
         # Passing an unsaved user lets the "too similar to your name/email" check run.

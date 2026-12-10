@@ -13,18 +13,26 @@ class EmailAlreadyRegistered(Exception):
     pass
 
 
+class PhoneAlreadyRegistered(Exception):
+    pass
+
+
 class InvalidCredentials(Exception):
     pass
 
 
-def register_user(*, name: str, email: str, password: str) -> User:
-    """Create an account and its Personal workspace, atomically."""
+def register_user(*, name: str, email: str, password: str, phone: str = "") -> User:
+    """Create an account and its Personal workspace, atomically. `phone` is optional ("")."""
     try:
         with transaction.atomic():
-            user = User.objects.create_user(email=email, password=password, name=name)
+            user = User.objects.create_user(
+                email=email, password=password, name=name, phone=phone or None
+            )
             create_personal_workspace(user)
     except IntegrityError as exc:
-        # Two signups for one email at the same moment: the database constraint decides.
+        # Two signups for one email or number at the same moment: the database constraint decides.
+        if phone and User.objects.filter(phone=phone).exists():
+            raise PhoneAlreadyRegistered from exc
         raise EmailAlreadyRegistered from exc
     return user
 

@@ -185,7 +185,7 @@ export async function requestAll<T>(
 
 /**
  * Send a file straight to the storage provider (an S3 presigned link). Unlike every other call
- * this goes to another origin, so it carries no cookies, CSRF token or Zorvo headers.
+ * this goes to another origin, so it carries no cookies, CSRF token or Dueless headers.
  */
 export async function uploadDirect(
   url: string,

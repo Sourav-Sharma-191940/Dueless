@@ -162,7 +162,7 @@ export function ReminderForm({
           />
         </FormRow>
         <p className="text-3xs text-subtle-foreground">
-          Your notification preference is saved, but alerts are not sent yet. Reminders appear in Zorvo.
+          Your notification preference is saved, but alerts are not sent yet. Reminders appear in Dueless.
         </p>
         <Field label="Notes" optional error={errors.notes?.message}>
           <Textarea placeholder="Add any helpful context..." {...register("notes")} />

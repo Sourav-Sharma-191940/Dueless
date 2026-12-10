@@ -1,7 +1,19 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, DecimalField, F, Max, Min, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import (
+    Count,
+    DecimalField,
+    Exists,
+    F,
+    Max,
+    Min,
+    OuterRef,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+)
 from django.db.models.functions import Coalesce
 
 from .models import Loan, LoanInstallment, LoanPayment
@@ -29,6 +41,7 @@ def loans_with_schedule_facts():
         next_installment_amount=Subquery(next_unpaid.values("total")[:1]),
         end_date=Max("installments__due_date"),
         remaining_installments=Count("installments", filter=unpaid),
+        has_payments=Exists(LoanPayment.objects.filter(loan=OuterRef("pk"))),
         fees_paid=Coalesce(
             Subquery(fees, output_field=MONEY), Value(Decimal("0.00")), output_field=MONEY
         ),

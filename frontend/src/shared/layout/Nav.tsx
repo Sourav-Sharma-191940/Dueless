@@ -27,7 +27,7 @@ export function Brand({ collapsible = false }: { collapsible?: boolean }) {
         <Sparkles size="1.1875rem" fill="currentColor" />
       </span>
       <span className={cn("flex flex-col gap-0.5", collapsible && "max-md:hidden")}>
-        <strong className="text-lg leading-4 tracking-tight">Personal</strong>
+        <strong className="text-lg leading-4 tracking-tight">Dueless</strong>
         <small className="text-sm leading-3.5 text-muted-foreground">Command Center</small>
       </span>
     </div>

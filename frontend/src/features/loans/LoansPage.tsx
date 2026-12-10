@@ -61,6 +61,7 @@ export function LoansPage({
   const [repaymentLoan, setRepaymentLoan] = useState<Loan | undefined>();
   const [historyLoan, setHistoryLoan] = useState<Loan | null>(null);
   const [editing, setEditing] = useState<Loan | null>(null);
+  const [fixing, setFixing] = useState<Loan | null>(null);
   const [deleting, setDeleting] = useState<Loan | null>(null);
 
   const activeLoans = useMemo(() => loans.filter((loan) => loan.status === "Active"), [loans]);
@@ -254,8 +255,8 @@ export function LoansPage({
           </div>
         )}
         <p className="rounded-b-lg border-t border-border bg-muted px-4 py-2.5 text-3xs leading-3.25 text-subtle-foreground">
-          Zorvo does not calculate interest. The schedule divides what you still owe into EMIs, using the
-          amounts you entered, so it may differ slightly from your lender&apos;s statement.
+          Interest is worked out only when you add a loan. After that, the schedule divides what you still owe into
+          EMIs using the amounts you saved, so it may differ slightly from your lender&apos;s statement.
         </p>
       </Card>
 
@@ -346,6 +347,16 @@ export function LoansPage({
           }}
         />
       )}
+      {fixing && (
+        <AddLoanModal
+          loan={fixing}
+          onClose={() => setFixing(null)}
+          onSaved={() => {
+            setFixing(null);
+            toast.success("Loan updated");
+          }}
+        />
+      )}
       {editing && (
         <EditLoanModal
           loan={editing}
@@ -392,6 +403,10 @@ export function LoansPage({
           }}
           onEdit={() => {
             setEditing(selected);
+            setSelected(null);
+          }}
+          onFixTerms={() => {
+            setFixing(selected);
             setSelected(null);
           }}
           onDelete={() => {

@@ -29,6 +29,20 @@ class CsrfView(APIView):
         return Response({"csrf_token": get_token(request)})
 
 
+def _field_error(field: str, message: str) -> Response:
+    return Response(
+        {
+            "success": False,
+            "error": {
+                "code": "validation_error",
+                "message": "Check the highlighted fields.",
+                "details": {field: [message]},
+            },
+        },
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
 class SignupView(_PublicView):
     throttle_classes = [SignupIPThrottle]
 
@@ -39,17 +53,9 @@ class SignupView(_PublicView):
             user = services.register_user(**serializer.validated_data)
         except services.EmailAlreadyRegistered:
             # Lost a race with another signup for the same email.
-            return Response(
-                {
-                    "success": False,
-                    "error": {
-                        "code": "validation_error",
-                        "message": "Check the highlighted fields.",
-                        "details": {"email": ["An account with this email already exists."]},
-                    },
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return _field_error("email", "An account with this email already exists.")
+        except services.PhoneAlreadyRegistered:
+            return _field_error("phone", "This mobile number is already used by another account.")
         services.start_session(request, user)
         return Response(user_payload(user), status=status.HTTP_201_CREATED)
 

@@ -8,7 +8,7 @@ from .errors import StorageError
 
 class S3Storage(Storage):
     """Files in a private S3 bucket. The browser sends and fetches them directly through short-lived
-    presigned links, so file bytes never pass through Zorvo's servers."""
+    presigned links, so file bytes never pass through Dueless's servers."""
 
     name = "s3"
 
