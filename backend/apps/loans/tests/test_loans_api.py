@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from django.db import IntegrityError, transaction
 
+from apps.loans import services
 from apps.loans.models import Loan, LoanInstallment
 
 from .helpers import URL, as_role, data_of, make_loan, terms, today
@@ -64,6 +65,7 @@ def test_service_charge_interest_rate_and_number_are_optional(auth_client):
         "type": "Car Loan",
         "loan_amount": 90000,
         "emi_amount": 30000,
+        "tenure_months": 3,
         "start_date": str(today() - timedelta(days=30)),
         "next_due_date": str(today() + timedelta(days=5)),
     }
@@ -99,6 +101,7 @@ def test_required_fields_are_reported(auth_client):
         "type",
         "loan_amount",
         "emi_amount",
+        "tenure_months",
         "start_date",
         "next_due_date",
     }
@@ -114,6 +117,9 @@ def test_required_fields_are_reported(auth_client):
         ({"outstanding_amount": 108001}, "outstanding_amount"),  # more than is payable
         ({"emi_amount": 0}, "emi_amount"),
         ({"interest_rate": 101}, "interest_rate"),
+        ({"tenure_months": 0}, "tenure_months"),
+        ({"tenure_months": 481}, "tenure_months"),  # over 40 years
+        ({"tenure_months": "five years"}, "tenure_months"),
         ({"interest_rate": -1}, "interest_rate"),
         ({"type": "Pawn Loan"}, "type"),
         ({"next_due_date": "10/10/2026"}, "next_due_date"),
@@ -193,8 +199,9 @@ def test_list_is_ordered_by_next_due_date(auth_client, workspace):
     assert body["meta"]["pagination"]["total"] == 2
 
 
-def test_only_descriptive_fields_can_be_edited(auth_client, workspace):
+def test_after_a_payment_only_descriptive_fields_can_be_edited(auth_client, workspace, user):
     loan = make_loan(workspace)
+    services.pay_emi(loan, user=user, installment_number=1, paid_on=today())
     ok = auth_client.patch(
         f"{URL}/{loan.id}",
         {"name": "Renamed", "notes": "hi", "loan_number": "NEW-1", "interest_rate": 9.5},
@@ -213,6 +220,7 @@ def test_only_descriptive_fields_can_be_edited(auth_client, workspace):
     )
     assert locked.status_code == 400
     assert set(locked.json()["error"]["details"]) == {"emi_amount", "service_charge", "loan_amount"}
+    assert "payment has been recorded" in locked.json()["error"]["details"]["emi_amount"][0]
     loan.refresh_from_db()
     assert loan.emi_amount == Decimal("9000.00") and loan.service_charge == Decimal("2000.00")
 
@@ -410,3 +418,213 @@ def test_schedule_is_one_query_regardless_of_length(
     loan = make_loan(workspace, emi_amount=Decimal("1080"))  # 100 installments
     with django_assert_max_num_queries(7):
         assert len(data_of(auth_client.get(f"{URL}/{loan.id}/schedule"))) == 100
+
+
+def test_the_tenure_is_returned_as_stated(auth_client):
+    data = data_of(auth_client.post(URL, terms(tenure_months=60), format="json"))
+    assert data["tenure_months"] == 60
+    # 1,08,000 at 9,000 a month is still 12 EMIs: nothing is recalculated from the tenure
+    assert data["remaining_installments"] == 12
+
+
+def test_the_tenure_cannot_be_changed_after_a_payment(auth_client):
+    loan = data_of(auth_client.post(URL, terms(), format="json"))
+    auth_client.post(
+        f"{URL}/{loan['id']}/payments",
+        {"kind": "EMI", "installment_number": 1, "paid_on": str(today())},
+        format="json",
+    )
+    response = auth_client.patch(f"{URL}/{loan['id']}", {"tenure_months": 24}, format="json")
+    assert response.status_code == 400
+    assert set(response.json()["error"]["details"]) == {"tenure_months"}
+
+
+def test_loans_added_before_tenure_existed_fall_back_to_the_schedule(auth_client, workspace, user):
+    from .helpers import make_loan
+
+    loan = make_loan(workspace, user, tenure_months=None)
+    data = data_of(auth_client.get(f"{URL}/{loan.pk}"))
+    assert data["tenure_months"] is not None
+
+
+@pytest.mark.parametrize(("total_interest", "last"), [(5500, 8500), (6500, 9500)])
+def test_the_last_emi_settles_the_difference_within_the_stated_tenure(
+    auth_client, total_interest, last
+):
+    # 1,07,500 or 1,08,500 at 9,000 a month over 12 months: 11 EMIs of 9,000, then the rest.
+    data = data_of(auth_client.post(URL, terms(total_interest=total_interest), format="json"))
+    assert data["remaining_installments"] == 12
+    rows = data_of(auth_client.get(f"{URL}/{data['id']}/schedule"))
+    assert [row["total"] for row in rows[:-1]] == [9000] * 11
+    assert rows[-1]["total"] == last
+
+
+def test_a_part_repaid_loan_on_plan_keeps_the_larger_last_emi(auth_client):
+    # Total 1,08,500 over 12: the plan ends with 9,500. With 4 EMIs left, 36,500 is still owed.
+    data = data_of(
+        auth_client.post(URL, terms(total_interest=6500, outstanding_amount=36500), format="json")
+    )
+    rows = data_of(auth_client.get(f"{URL}/{data['id']}/schedule"))
+    assert [row["total"] for row in rows] == [9000, 9000, 9000, 9500]
+
+
+# ── correcting the terms before the first payment ───────────────────────────
+
+
+def test_terms_are_editable_until_the_first_payment(auth_client, workspace, user):
+    loan = make_loan(workspace)
+    assert data_of(auth_client.get(f"{URL}/{loan.id}"))["terms_editable"] is True
+    services.pay_emi(loan, user=user, installment_number=1, paid_on=today())
+    assert data_of(auth_client.get(f"{URL}/{loan.id}"))["terms_editable"] is False
+
+
+def test_correcting_the_terms_rebuilds_the_schedule(auth_client):
+    loan = data_of(auth_client.post(URL, terms(), format="json"))
+    new_due = today() + timedelta(days=9)
+    response = auth_client.patch(
+        f"{URL}/{loan['id']}",
+        {
+            "name": "Fixed",
+            "total_interest": 6500,
+            "emi_amount": 9000,
+            "tenure_months": 12,
+            "next_due_date": str(new_due),
+        },
+        format="json",
+    )
+    assert response.status_code == 200
+    data = data_of(response)
+    # a loan entered as just started keeps owing its whole new total
+    assert data["name"] == "Fixed" and data["outstanding_amount"] == 108500
+    assert data["next_due_date"] == str(new_due) and data["remaining_installments"] == 12
+    rows = data_of(auth_client.get(f"{URL}/{loan['id']}/schedule"))
+    assert [row["number"] for row in rows] == list(range(1, 13))
+    assert rows[-1]["total"] == 9500 and rows[-1]["balance_after"] == 0
+    assert Loan.objects.get(pk=loan["id"]).due_day == new_due.day
+
+
+def test_a_part_repaid_balance_is_kept_unless_changed(auth_client):
+    loan = data_of(auth_client.post(URL, terms(outstanding_amount=54000), format="json"))
+    data = data_of(auth_client.patch(f"{URL}/{loan['id']}", {"emi_amount": 6000}, format="json"))
+    assert data["outstanding_amount"] == 54000 and data["remaining_installments"] == 9
+    data = data_of(
+        auth_client.patch(f"{URL}/{loan['id']}", {"outstanding_amount": None}, format="json")
+    )
+    assert data["outstanding_amount"] == 108000
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"outstanding_amount": 200000}, "outstanding_amount"),
+        ({"next_due_date": "2000-01-01"}, "next_due_date"),
+        ({"emi_amount": 1}, "emi_amount"),
+        ({"tenure_months": 0}, "tenure_months"),
+    ],
+)
+def test_corrected_terms_are_checked_like_new_ones(auth_client, change, field):
+    loan = data_of(auth_client.post(URL, terms(), format="json"))
+    response = auth_client.patch(f"{URL}/{loan['id']}", change, format="json")
+    assert response.status_code == 400
+    assert field in response.json()["error"]["details"]
+    assert len(data_of(auth_client.get(f"{URL}/{loan['id']}/schedule"))) == 12  # untouched
+
+
+def test_a_payment_recorded_meanwhile_stops_the_rebuild(workspace, user):
+    from apps.common.exceptions import Conflict
+
+    loan = make_loan(workspace, user)
+    services.pay_emi(loan, user=user, installment_number=1, paid_on=today())
+    with pytest.raises(Conflict):
+        services.update_loan_terms(
+            loan,
+            first_due_date=today(),
+            loan_amount=Decimal("1000"),
+            service_charge=Decimal("0"),
+            total_interest=Decimal("0"),
+            emi_amount=Decimal("100"),
+            tenure_months=10,
+            outstanding_amount=Decimal("1000"),
+            start_date=today(),
+        )
+    assert loan.installments.count() == 12
+
+
+# ── EMIs already paid when the loan is added ────────────────────────────────
+
+
+def test_emis_paid_before_adding_are_listed_as_paid(auth_client):
+    next_due = today() + timedelta(days=5)
+    data = data_of(
+        auth_client.post(
+            URL,
+            terms(installments_paid=3, outstanding_amount=81000, next_due_date=str(next_due)),
+            format="json",
+        )
+    )
+    assert data["remaining_installments"] == 9 and data["next_installment_number"] == 4
+    assert data["next_due_date"] == str(next_due) and data["terms_editable"] is True
+    rows = data_of(auth_client.get(f"{URL}/{data['id']}/schedule"))
+    assert [row["number"] for row in rows] == list(range(1, 13))
+    assert [row["status"] for row in rows[:3]] == ["Paid"] * 3
+    assert rows[2]["balance_after"] == 81000 and rows[3]["status"] != "Paid"
+    assert rows[0]["due_date"] < rows[2]["due_date"] < str(next_due)
+
+
+def test_a_balance_off_plan_lands_on_the_latest_paid_emi(auth_client):
+    data = data_of(
+        auth_client.post(URL, terms(installments_paid=3, outstanding_amount=80000), format="json")
+    )
+    rows = data_of(auth_client.get(f"{URL}/{data['id']}/schedule"))
+    assert [row["total"] for row in rows[:3]] == [9000, 9000, 10000]
+
+
+def test_a_balance_too_high_for_the_emis_paid_is_refused(auth_client):
+    response = auth_client.post(
+        URL, terms(installments_paid=3, outstanding_amount=95000), format="json"
+    )
+    assert response.status_code == 400
+    assert "outstanding_amount" in response.json()["error"]["details"]
+
+
+def test_every_emi_paid_is_refused(auth_client):
+    response = auth_client.post(
+        URL, terms(installments_paid=12, outstanding_amount=1), format="json"
+    )
+    assert "installments_paid" in response.json()["error"]["details"]
+
+
+def test_correcting_the_emis_paid_rebuilds_the_history(auth_client):
+    loan = data_of(auth_client.post(URL, terms(), format="json"))
+    data = data_of(
+        auth_client.patch(
+            f"{URL}/{loan['id']}",
+            {"installments_paid": 2, "outstanding_amount": 90000},
+            format="json",
+        )
+    )
+    assert data["next_installment_number"] == 3 and data["remaining_installments"] == 10
+
+
+def test_advance_credit_lowers_the_next_emi(auth_client):
+    # 3 EMIs plus 2,000 towards the 4th: the paid ones are plain EMIs, the 4th is 7,000.
+    data = data_of(
+        auth_client.post(
+            URL,
+            terms(installments_paid=3, outstanding_amount=79000, paid_in_advance=True),
+            format="json",
+        )
+    )
+    rows = data_of(auth_client.get(f"{URL}/{data['id']}/schedule"))
+    assert [row["total"] for row in rows[:5]] == [9000, 9000, 9000, 7000, 9000]
+    assert rows[2]["balance_after"] == 81000 and rows[3]["balance_after"] == 72000
+    assert data["next_installment_amount"] == 7000 and data["outstanding_amount"] == 79000
+
+
+def test_advance_credit_of_a_whole_emi_is_refused(auth_client):
+    response = auth_client.post(
+        URL,
+        terms(installments_paid=3, outstanding_amount=70000, paid_in_advance=True),
+        format="json",
+    )
+    assert response.status_code == 400

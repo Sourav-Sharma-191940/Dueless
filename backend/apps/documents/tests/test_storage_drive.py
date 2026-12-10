@@ -64,7 +64,7 @@ def drive_documents(fake):
 # ── settings ────────────────────────────────────────────────────────────────
 
 
-def test_by_default_documents_use_zorvo_storage(auth_client, fake_drive):
+def test_by_default_documents_use_dueless_storage(auth_client, fake_drive):
     data = data_of(auth_client.get(STORAGE))
     assert data == {
         "provider": "default",
@@ -99,14 +99,14 @@ def test_an_unknown_provider_is_rejected(auth_client):
 # ── connecting ──────────────────────────────────────────────────────────────
 
 
-def test_connecting_asks_google_only_for_files_zorvo_creates(auth_client, fake_drive):
+def test_connecting_asks_google_only_for_files_dueless_creates(auth_client, fake_drive):
     started = auth_client.post(f"{STORAGE}/google/connect")
     state = parse_qs(urlparse(data_of(started)["authorization_url"]).query)["state"][0]
     claims = signing.loads(state, salt=STATE_SALT)
     assert set(claims) == {"workspace", "user"}
 
 
-def test_a_successful_connection_makes_the_zorvo_folder_and_stores_the_token_encrypted(
+def test_a_successful_connection_makes_the_dueless_folder_and_stores_the_token_encrypted(
     auth_client, fake_drive, workspace
 ):
     response = connect(auth_client)
@@ -116,20 +116,20 @@ def test_a_successful_connection_makes_the_zorvo_folder_and_stores_the_token_enc
     assert row.drive_connected and row.google_email == "asha@gmail.com"
     assert row.google_refresh_token != "refresh-secret-123"  # never stored in the clear
     assert crypto.decrypt(row.google_refresh_token) == "refresh-secret-123"
-    assert fake_drive.folders[row.drive_root_folder_id]["name"] == "Zorvo"
+    assert fake_drive.folders[row.drive_root_folder_id]["name"] == "Dueless"
     assert fake_drive.folders[row.drive_root_folder_id]["parent"] is None
     assert row.provider == "default"  # connecting does not switch uploads by itself
     body = auth_client.get(STORAGE).content.decode()
     assert "refresh-secret-123" not in body and "asha@gmail.com" in body
 
 
-def test_reconnecting_reuses_the_same_zorvo_folder(auth_client, fake_drive, workspace):
+def test_reconnecting_reuses_the_same_dueless_folder(auth_client, fake_drive, workspace):
     connect(auth_client)
     first = WorkspaceStorage.objects.get(workspace=workspace).drive_root_folder_id
     auth_client.post(f"{STORAGE}/google/disconnect")
     connect(auth_client)
     assert WorkspaceStorage.objects.get(workspace=workspace).drive_root_folder_id == first
-    assert len([f for f in fake_drive.folders.values() if f["name"] == "Zorvo"]) == 1
+    assert len([f for f in fake_drive.folders.values() if f["name"] == "Dueless"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -234,7 +234,7 @@ def test_new_documents_go_into_a_subfolder_per_category(auth_client, drive, stor
     document = upload_document(auth_client, category="Insurance", filename="policy.pdf")
     stored = Document.objects.get(pk=document["id"])
     assert stored.storage_provider == "gdrive" and stored.storage_key in drive.files
-    assert drive_documents(drive) == {"policy.pdf": "Zorvo/Insurance"}
+    assert drive_documents(drive) == {"policy.pdf": "Dueless/Insurance"}
     assert drive.files[stored.storage_key]["data"] == PDF
     assert not storage_root.exists() or not any(p.is_file() for p in storage_root.rglob("*"))
 
@@ -242,7 +242,7 @@ def test_new_documents_go_into_a_subfolder_per_category(auth_client, drive, stor
 def test_loan_documents_go_under_loans_in_a_folder_for_that_loan(auth_client, drive, workspace):
     loan = make_loan(workspace, loan_number="HL-77")
     upload_document(auth_client, category="Financial", filename="agreement.pdf", loan=str(loan.id))
-    assert drive_documents(drive) == {"agreement.pdf": "Zorvo/Loans/Home Loan (HL-77)"}
+    assert drive_documents(drive) == {"agreement.pdf": "Dueless/Loans/Home Loan (HL-77)"}
 
 
 def test_the_same_folder_is_reused_not_recreated(auth_client, drive):
@@ -268,7 +268,7 @@ def test_if_the_user_deletes_the_folder_the_next_upload_makes_it_again(auth_clie
     folder = next(fid for fid, f in drive.folders.items() if f["name"] == "Medical")
     drive.folders[folder]["trashed"] = True
     upload_document(auth_client, category="Medical", filename="b.pdf")
-    assert drive_documents(drive)["b.pdf"] == "Zorvo/Medical"
+    assert drive_documents(drive)["b.pdf"] == "Dueless/Medical"
     assert (
         len([f for f in drive.folders.values() if f["name"] == "Medical" and not f["trashed"]]) == 1
     )
@@ -308,7 +308,7 @@ def test_documents_stored_before_switching_stay_where_they_were(auth_client, fak
     assert auth_client.get(f"{URL}/{before['id']}/content").status_code == 200
 
 
-def test_switching_back_sends_new_documents_to_zorvo_storage(auth_client, drive):
+def test_switching_back_sends_new_documents_to_dueless_storage(auth_client, drive):
     assert auth_client.patch(STORAGE, {"provider": "default"}, format="json").status_code == 200
     document = upload_document(auth_client)
     assert Document.objects.get(pk=document["id"]).storage_provider == "local"
@@ -331,7 +331,7 @@ def test_if_google_access_was_removed_uploads_say_so_and_the_connection_is_clear
     row = WorkspaceStorage.objects.get(workspace=workspace)
     assert not row.drive_connected and row.provider == "default"
     assert data_of(auth_client.get(STORAGE))["google"]["connected"] is False
-    # and the next upload simply uses Zorvo storage again
+    # and the next upload simply uses Dueless storage again
     assert upload_document(auth_client, filename="next.pdf")["storage_provider"] == "local"
 
 

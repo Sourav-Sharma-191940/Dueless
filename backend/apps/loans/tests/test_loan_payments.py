@@ -275,7 +275,8 @@ def test_a_full_prepayment_closes_the_loan_and_removes_the_remaining_installment
 def test_a_full_prepayment_on_an_untouched_loan_leaves_no_installments(auth_client, workspace):
     loan = make_loan(workspace)
     data = data_of(full(auth_client, loan))
-    assert data["status"] == "Closed" and data["end_date"] is None and data["tenure_months"] is None
+    assert data["status"] == "Closed" and data["end_date"] is None
+    assert data["tenure_months"] == 12  # the stated term stays
     assert loan.installments.count() == 0
 
 
@@ -361,3 +362,29 @@ def test_the_payment_history_is_one_query_however_long(
         emi(auth_client, loan, number)
     with django_assert_max_num_queries(8):
         assert len(data_of(auth_client.get(f"{URL}/{loan.id}/payments"))) == 15
+
+
+def test_several_emis_can_be_paid_in_advance(auth_client, workspace):
+    loan = make_loan(workspace)
+    response = pay(auth_client, loan, installment_number=1, installment_count=3)
+    assert response.status_code == 201
+    data = data_of(response)
+    assert data["next_installment_number"] == 4 and data["remaining_installments"] == 9
+    assert data["outstanding_amount"] == 108000 - 3 * 9000
+    assert loan.payments.filter(kind="EMI").count() == 3
+
+
+def test_paying_more_emis_than_are_left_is_refused(auth_client, workspace):
+    loan = make_loan(workspace)
+    response = pay(auth_client, loan, installment_number=1, installment_count=13)
+    assert response.status_code == 400
+    assert "installment_count" in response.json()["error"]["details"]
+    assert loan.payments.count() == 0
+
+
+def test_only_emis_are_paid_by_count(auth_client, workspace):
+    loan = make_loan(workspace)
+    response = pay(
+        auth_client, loan, "Full prepayment", expected_outstanding=108000, installment_count=2
+    )
+    assert response.status_code == 400

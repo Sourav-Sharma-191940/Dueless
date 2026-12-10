@@ -148,3 +148,67 @@ def test_signup_requires_a_csrf_token(csrf_client, signup_payload):
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "csrf_failed"
     assert not User.objects.exists()
+
+
+# ── Optional mobile number ──────────────────────────────────────────────────
+
+
+def test_a_mobile_number_is_optional(client, signup_payload):
+    response = client.post(URL, {**signup_payload, "phone": ""}, format="json")
+    assert response.status_code == 201
+    assert response.json()["data"]["phone"] == ""
+    assert User.objects.get(email="asha@example.com").phone is None
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [
+        ("9876543210", "+919876543210"),
+        ("98765 43210", "+919876543210"),
+        ("+91 98765-43210", "+919876543210"),
+        ("09876543210", "+919876543210"),
+        ("0091 9876543210", "+919876543210"),
+        ("+1 (415) 555-0100", "+14155550100"),
+    ],
+)
+def test_a_mobile_number_is_stored_in_international_form(client, signup_payload, typed, stored):
+    response = client.post(URL, {**signup_payload, "phone": typed}, format="json")
+    assert response.status_code == 201
+    assert response.json()["data"]["phone"] == stored
+    assert User.objects.get(email="asha@example.com").phone == stored
+
+
+@pytest.mark.parametrize(
+    "typed", ["12345", "5876543210", "+91 12345 67890", "phone", "+0123456789"]
+)
+def test_an_invalid_mobile_number_is_rejected(client, signup_payload, typed):
+    response = client.post(URL, {**signup_payload, "phone": typed}, format="json")
+    assert response.status_code == 400
+    assert set(response.json()["error"]["details"]) == {"phone"}
+    assert not User.objects.filter(email="asha@example.com").exists()
+
+
+def test_a_mobile_number_already_on_an_account_is_rejected(client, signup_payload, user):
+    user.phone = "+919876543210"
+    user.save(update_fields=["phone"])
+    response = client.post(URL, {**signup_payload, "phone": "98765 43210"}, format="json")
+    assert response.status_code == 400
+    assert response.json()["error"]["details"]["phone"] == [
+        "This mobile number is already used by another account."
+    ]
+
+
+def test_two_signups_without_a_number_do_not_clash(client, signup_payload):
+    first = client.post(URL, signup_payload, format="json")
+    client.post("/api/v1/auth/logout", format="json")
+    second = client.post(URL, {**signup_payload, "email": "ravi@example.com"}, format="json")
+    assert first.status_code == second.status_code == 201
+
+
+def test_a_race_for_the_same_number_is_reported_as_the_number(db):
+    """Two signups past the form check at once: the database decides, and says which field."""
+    from apps.accounts import services
+
+    services.register_user(name="A", email="a@example.com", password="x", phone="+919876543210")
+    with pytest.raises(services.PhoneAlreadyRegistered):
+        services.register_user(name="B", email="b@example.com", password="x", phone="+919876543210")

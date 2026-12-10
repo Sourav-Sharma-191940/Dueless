@@ -8,7 +8,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"y" * 100
 
 
 class FakeDrive:
-    """An in-memory Google Drive that behaves like the real API for what Zorvo uses."""
+    """An in-memory Google Drive that behaves like the real API for what Dueless uses."""
 
     configured = True
 
@@ -16,7 +16,7 @@ class FakeDrive:
         self.folders = {}  # id -> {"name", "parent", "trashed"}
         self.files = {}  # id -> {"name", "parent", "type", "data", "trashed"}
         self.revoked_tokens = []
-        self.access_revoked = False  # the user removed Zorvo's access in their Google account
+        self.access_revoked = False  # the user removed Dueless's access in their Google account
         self.issued = 0
         self.email = "asha@gmail.com"
 

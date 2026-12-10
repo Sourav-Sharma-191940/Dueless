@@ -13,7 +13,7 @@ select = ["E", "F", "I", "B", "UP", "DJ", "S"]
 
 [tool.pytest.ini_options]
 python_files = ["test_*.py"]
-testpaths = ["apps"]
+testpaths = ["apps", "config"]
 # --ds beats a DJANGO_SETTINGS_MODULE left in the environment, so tests can never run on
 # prod settings by accident.
 addopts = "-ra --strict-markers --ds=config.settings.test"

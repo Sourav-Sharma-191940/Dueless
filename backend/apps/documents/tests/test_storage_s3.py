@@ -12,7 +12,7 @@ from .helpers import URL, data_of, start
 
 pytestmark = pytest.mark.django_db
 
-BUCKET = "zorvo-test-documents"
+BUCKET = "dueless-test-documents"
 
 
 @pytest.fixture

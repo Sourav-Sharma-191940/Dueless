@@ -18,7 +18,7 @@ def test_health_is_public_and_reports_ok(client):
 def test_health_returns_503_without_leaking_details_when_the_database_is_down(client):
     with patch("apps.common.api.views.connection") as connection:
         connection.cursor.side_effect = RuntimeError(
-            "password authentication failed for user zorvo"
+            "password authentication failed for user dueless"
         )
         response = client.get("/api/v1/health")
 
@@ -26,7 +26,7 @@ def test_health_returns_503_without_leaking_details_when_the_database_is_down(cl
     body = response.json()
     assert body["success"] is False
     assert body["error"]["code"] == "service_unavailable"
-    assert "zorvo" not in response.content.decode()
+    assert "dueless" not in response.content.decode()
 
 
 def test_unknown_url_returns_a_json_error_envelope(client):

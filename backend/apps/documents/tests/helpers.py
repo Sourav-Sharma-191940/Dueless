@@ -27,7 +27,7 @@ def send(client, document_id, content=PDF, name="policy.pdf", **extra):
 
 
 def upload_document(client, content=PDF, filename="policy.pdf", headers=None, **overrides):
-    """The whole flow for storage that uploads through Zorvo: start, send, confirm."""
+    """The whole flow for storage that uploads through Dueless: start, send, confirm."""
     headers = headers or {}
     created = data_of(
         start(client, headers=headers, filename=filename, size_bytes=len(content), **overrides)
