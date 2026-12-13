@@ -21,10 +21,10 @@ export function SubscriptionGridCard({
       </span>
       <strong className="truncate text-md font-bold">{item.name}</strong>
       <small className="text-2xs text-subtle-foreground">
-        {item.plan} · {item.category}
+        {[item.plan, item.category, item.forWhom].filter(Boolean).join(" · ")}
       </small>
       <span className="mt-1 grid grid-cols-2 gap-2 border-t border-border pt-2.75">
-        <Metric label="Billing" value={`${formatCurrency(item.amount)} / ${item.frequency.toLowerCase()}`} />
+        <Metric label="Billing" value={`${formatCurrency(item.amount)} · ${item.cycleLabel.toLowerCase()}`} />
         <Metric label="Renews" value={formatDate(item.renewalDate)} />
       </span>
     </CardButton>

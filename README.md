@@ -161,7 +161,7 @@ docs/                handoff notes and architecture
 
 Each backend app keeps reads in `selectors.py`, writes and business rules in `services.py`, and thin API views in `api/`. Each frontend feature talks to the server only through its `api.ts`. Features never import each other; ESLint enforces this.
 
-More detail: [backend/README.md](backend/README.md) (API endpoints), [frontend/README.md](frontend/README.md) (styling and data layer), [docs/HANDOFF.md](docs/HANDOFF.md) (current state and backlog) and [docs/architecture/phase-0-architecture.md](docs/architecture/phase-0-architecture.md) (full design).
+More detail: [backend/README.md](backend/README.md) (API endpoints), [frontend/README.md](frontend/README.md) (styling and data layer), and [docs/HANDOFF.md](docs/HANDOFF.md) (current state and backlog).
 
 ## Roadmap
 

@@ -3,10 +3,10 @@ from datetime import date
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
-from apps.common.dates import advance_by_frequency
 from apps.common.exceptions import Conflict
 
 from .models import Subscription
+from .rules import counts_in_months, has_payment_due, next_renewal
 
 
 @transaction.atomic
@@ -24,11 +24,22 @@ def mark_paid(subscription: Subscription, *, renewal_date: date, paid_on: date) 
         )
     if locked.renewal_date != renewal_date:
         raise Conflict("This renewal was already recorded. Refresh to see the latest date.")
-    locked.renewal_date = advance_by_frequency(
-        locked.renewal_date, locked.frequency, locked.anchor_day
+    if not has_payment_due(locked.renewal_date, locked.end_date):
+        raise ValidationError({"end_date": "This subscription has no payments left."})
+    locked.renewal_date = next_renewal(
+        locked.renewal_date,
+        locked.frequency,
+        locked.interval_count,
+        locked.interval_unit,
+        locked.anchor_day,
     )
+    if not counts_in_months(locked.frequency, locked.interval_unit):
+        # Keeps a later switch to a monthly cycle from jumping back to an old day of the month.
+        locked.anchor_day = locked.renewal_date.day
     locked.last_paid_on = paid_on
     if locked.status == Subscription.Status.TRIAL:
         locked.status = Subscription.Status.ACTIVE
-    locked.save(update_fields=["renewal_date", "last_paid_on", "status", "updated_at"])
+    locked.save(
+        update_fields=["renewal_date", "anchor_day", "last_paid_on", "status", "updated_at"]
+    )
     return locked

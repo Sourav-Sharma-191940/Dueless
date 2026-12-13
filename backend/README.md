@@ -2,7 +2,7 @@
 
 Django 5.2 (LTS) + Django REST Framework + PostgreSQL. A modular monolith: each app under `apps/` owns its models, `services.py` (the only place that changes data), `selectors.py` (reads) and `api/` (thin views).
 
-Design and roadmap: [`docs/architecture/phase-0-architecture.md`](../docs/architecture/phase-0-architecture.md).
+Current state and roadmap: [`docs/HANDOFF.md`](../docs/HANDOFF.md).
 
 ## What exists
 
@@ -20,7 +20,7 @@ Design and roadmap: [`docs/architecture/phase-0-architecture.md`](../docs/archit
 | `documents` | Document records + file storage behind one interface: local disk (dev), S3 (presigned links), or the workspace's own Google Drive (`drive.file` scope, token encrypted). Optional link to a loan |
 | `bills` | Bills with `BillPayment` history: CRUD, derived status, mark-as-paid (records a payment, moves a repeating bill to its next due date), summary and upcoming payments |
 
-Not built yet: settings and profile endpoints, Google login, email verification, password reset, OTP, the active-sessions list.
+Not built yet: Google login, email verification, password reset, OTP.
 
 ## Tenancy: how every business app stays isolated
 
@@ -75,7 +75,13 @@ Base path `/api/v1`. Every response is JSON in one of two shapes:
 | `POST /auth/signup` | CSRF | `{ name, email, password }` creates the account, its Personal workspace, and signs in (201) |
 | `POST /auth/login` | CSRF | `{ email, password }` signs in |
 | `POST /auth/logout` | session + CSRF | Ends the session. Returns `data: null` with status 200 |
-| `GET /auth/me` | session | The signed-in user and their workspaces |
+| `GET /auth/me` | session | The signed-in user, their start page (`landing_page`) and workspaces |
+| `PATCH /profile` | session + CSRF | `{ name, email, phone? }`. Email and mobile number stay unique; `phone: ""` clears it |
+| `POST /auth/password` | session + CSRF | `{ current_password, new_password }`. Signs out every other device; this one stays signed in |
+| `GET /settings`, `PATCH /settings` | session (+ CSRF) | `{ preferences: { currency, date_format, landing_page }, notifications: { bills, emi, reminders, renewals, documents, email, push } }`. Created with defaults on first read |
+| `GET /auth/sessions` | session | Devices signed in to the account: `id, device, ip_address, last_active, current` (newest activity first) |
+| `DELETE /auth/sessions` | session + CSRF | Signs out every device except this one |
+| `DELETE /account` | session + CSRF | Permanently deletes the account and all data in the workspaces it owns. 409 while it owns a workspace other people still use |
 | `GET /transactions` | session | Paged list. Query: `search`, `type`, `category`, `payment_method`, `date_from`, `date_to`, `ordering` (`date`, `amount`, `created_at`, prefix `-` to reverse), `page`, `page_size` (max 100) |
 | `POST /transactions` | session + CSRF | `{ type, amount, description, category, date, merchant?, payment_method?, notes? }` |
 | `GET/PATCH/DELETE /transactions/{id}` | session (+ CSRF) | One transaction. Delete is a soft delete |
@@ -95,7 +101,7 @@ The server does not calculate interest (the web form may suggest EMI, rate and t
 
 **Storage** (`/storage`): `GET`, `PATCH {provider: default|gdrive}`, `POST /storage/google/connect` (returns the Google consent address), `GET /storage/google/callback` (Google redirects the browser here; always ends in a redirect to the app), `POST /storage/google/disconnect`. Changing storage needs workspace owner or admin. A document keeps the provider it was stored with.
 
-**Subscriptions** (`/subscriptions`): `GET/POST`, `GET/PATCH/PUT/DELETE /subscriptions/{id}`, `POST /subscriptions/{id}/mark-paid` (`{renewal_date, paid_on?}`), `GET /subscriptions/summary`, `GET /subscriptions/upcoming`. `status` is `Active | Trial | Paused | Cancelled`; `expiring_soon` and `renewal_in_days` are derived.
+**Subscriptions** (`/subscriptions`): `GET/POST`, `GET/PATCH/PUT/DELETE /subscriptions/{id}`, `POST /subscriptions/{id}/mark-paid` (`{renewal_date, paid_on?}`), `GET /subscriptions/summary`, `GET /subscriptions/upcoming`. `status` is `Active | Trial | Paused | Cancelled`; `expiring_soon`, `renewal_in_days`, `cycle_label`, `payment_due` and `ended` are derived. `frequency` is `Weekly | Monthly | Quarterly | Yearly | Custom`; `Custom` needs `interval_count` (1-1095) and `interval_unit` (`Days | Weeks | Months`), and other frequencies clear both. Optional `account_number` (mobile, subscriber or consumer number), `for_whom` (free text) and `end_date`: once `renewal_date` is past `end_date` there is nothing to pay (`mark-paid` is refused and it leaves the estimates and upcoming list).
 
 **Bills** (`/bills`): `GET/POST`, `GET/PATCH/PUT/DELETE /bills/{id}`, `POST /bills/{id}/mark-paid` (`{due_date, paid_on?, amount?, payment_method?}`), `GET /bills/summary?period=this_month|next_month`, `GET /bills/upcoming`. `status` (`Paid | Due soon | Upcoming | Overdue`) is derived; only a one-time bill is ever `Paid`.
 

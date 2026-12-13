@@ -27,7 +27,7 @@ export function RenewalCard({
       <span className="flex min-w-0 flex-col gap-0.75">
         <strong className="truncate text-sm font-bold">{item.name}</strong>
         <small className="truncate text-3xs text-subtle-foreground">
-          {item.frequency} · {item.plan}
+          {[item.cycleLabel, item.plan, item.forWhom].filter(Boolean).join(" · ")}
         </small>
       </span>
       <span className="flex flex-col gap-0.75 max-sm:col-start-2 max-sm:row-start-2 sm:text-right">

@@ -66,12 +66,14 @@ export function GuestGate({ children }: { children: ReactNode }) {
   const session = useSession();
   const router = useRouter();
 
+  const landing = session.status === "authenticated" ? session.user.landingPage : "/";
   useEffect(() => {
     if (session.status === "authenticated") {
+      // Where they were headed, else the start page they chose in Settings.
       const next = new URLSearchParams(window.location.search).get("next");
-      router.replace(safeNextPath(next));
+      router.replace(next ? safeNextPath(next) : safeNextPath(landing));
     }
-  }, [session.status, router]);
+  }, [session.status, landing, router]);
 
   if (session.status === "error") return <ServerUnreachable />;
   if (session.status === "loading" || session.status === "authenticated") return <FullPageLoading />;

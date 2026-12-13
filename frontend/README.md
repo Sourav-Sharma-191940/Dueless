@@ -2,8 +2,6 @@
 
 Next.js (App Router) + Tailwind CSS v4. Talks to the Dueless API in [`../backend`](../backend).
 
-> **Migration in progress.** Auth and Expenses use the real API. Loans, Subscriptions, Documents, Bills, Reminders, Analytics, Settings and the Dashboard still show built-in sample data (`data.ts` in each feature) and are being connected one at a time. A feature is done when its `data.ts` fixtures are deleted.
-
 ## Run
 
 ```bash

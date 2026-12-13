@@ -322,8 +322,9 @@ def test_summary_counts_only_running_subscriptions(auth_client, workspace, other
     make_sub(other_workspace, name="Secret", amount=Decimal("99999"))
     data = data_of(auth_client.get(f"{URL}/summary"))
     assert data["active_count"] == 2 and data["paused_count"] == 1
-    assert Decimal(str(data["monthly_estimate"])) == Decimal("1300.00")  # 1200 + 1200/12
-    assert Decimal(str(data["annual_projection"])) == Decimal("15600.00")
+    # B is a trial that first charges in 60 days, so it is not a cost yet.
+    assert Decimal(str(data["monthly_estimate"])) == Decimal("1200.00")
+    assert Decimal(str(data["annual_projection"])) == Decimal("14400.00")
     assert data["upcoming_count"] == 1
     assert Decimal(str(data["next_30_days"])) == Decimal("1200")
 
@@ -437,3 +438,112 @@ def test_list_query_count_does_not_grow_with_rows(
         make_sub(workspace, name=f"S{i}")
     with django_assert_max_num_queries(7):
         assert len(data_of(auth_client.get(URL, {"page_size": 25}))) == 25
+
+
+# ── custom cycles ───────────────────────────────────────────────────────────
+
+
+def custom(count, unit, **extra):
+    return {"frequency": "Custom", "interval_count": count, "interval_unit": unit, **extra}
+
+
+@pytest.mark.parametrize(
+    ("count", "unit", "label"),
+    [(28, "Days", "Every 28 days"), (2, "Weeks", "Every 2 weeks"), (1, "Months", "Every month")],
+)
+def test_a_custom_cycle_is_stored_and_labelled(auth_client, count, unit, label):
+    response = auth_client.post(URL, payload(**custom(count, unit)), format="json")
+    assert response.status_code == 201
+    data = data_of(response)
+    assert (data["interval_count"], data["interval_unit"]) == (count, unit)
+    assert data["cycle_label"] == label
+
+
+@pytest.mark.parametrize(
+    ("override", "field"),
+    [
+        ({"frequency": "Custom"}, "interval_count"),
+        ({"frequency": "Custom", "interval_count": 28}, "interval_unit"),
+        (custom(0, "Days"), "interval_count"),
+        (custom(5000, "Days"), "interval_count"),
+        (custom(1, "Years"), "interval_unit"),
+        ({"end_date": "2000-01-01"}, "end_date"),
+    ],
+)
+def test_bad_cycle_or_end_date_is_rejected(auth_client, override, field):
+    response = auth_client.post(URL, payload(**override), format="json")
+    assert response.status_code == 400
+    assert field in response.json()["error"]["details"]
+
+
+def test_leaving_a_custom_cycle_clears_the_interval(auth_client):
+    created = data_of(auth_client.post(URL, payload(**custom(28, "Days")), format="json"))
+    response = auth_client.patch(f"{URL}/{created['id']}", {"frequency": "Monthly"}, format="json")
+    data = data_of(response)
+    assert data["interval_count"] is None and data["interval_unit"] == ""
+
+
+@pytest.mark.parametrize(
+    ("count", "unit", "expected"),
+    [(28, "Days", "2030-02-28"), (3, "Weeks", "2030-02-21"), (6, "Months", "2030-07-31")],
+)
+def test_mark_paid_advances_a_custom_cycle(auth_client, count, unit, expected):
+    body = payload(**custom(count, unit, renewal_date="2030-01-31"))
+    created = data_of(auth_client.post(URL, body, format="json"))
+    response = auth_client.post(
+        f"{URL}/{created['id']}/mark-paid", {"renewal_date": "2030-01-31"}, format="json"
+    )
+    assert data_of(response)["renewal_date"] == expected
+
+
+@pytest.mark.parametrize(
+    ("amount", "count", "unit", "expected"),
+    [(280, 28, "Days", "304.17"), (100, 2, "Weeks", "216.67"), (600, 6, "Months", "100.00")],
+)
+def test_monthly_cost_of_a_custom_cycle(amount, count, unit, expected):
+    assert monthly_cost(Decimal(amount), "Custom", count, unit) == Decimal(expected)
+
+
+# ── who it is for, account number, end date ─────────────────────────────────
+
+
+def test_account_number_and_person_are_stored(auth_client):
+    body = payload(account_number="98765 43210", for_whom="Mum")
+    data = data_of(auth_client.post(URL, body, format="json"))
+    assert (data["account_number"], data["for_whom"]) == ("98765 43210", "Mum")
+
+
+def test_the_last_payment_before_the_end_date_leaves_nothing_due(auth_client, workspace):
+    renewal = today() + timedelta(days=2)
+    sub = make_sub(workspace, renewal_date=renewal, end_date=renewal + timedelta(days=5))
+    paid = data_of(mark_paid(auth_client, sub))
+    assert paid["payment_due"] is False and paid["ended"] is False
+    assert paid["expiring_soon"] is False
+    again = mark_paid(auth_client, sub, paid["renewal_date"])
+    assert again.status_code == 400 and "end_date" in again.json()["error"]["details"]
+    assert data_of(auth_client.get(f"{URL}/upcoming")) == []
+    summary = data_of(auth_client.get(f"{URL}/summary"))
+    assert summary["active_count"] == 1 and summary["monthly_estimate"] == 0
+
+
+def test_an_ended_subscription_is_not_counted(auth_client, workspace):
+    make_sub(
+        workspace,
+        renewal_date=today() - timedelta(days=1),
+        end_date=today() - timedelta(days=1),
+    )
+    summary = data_of(auth_client.get(f"{URL}/summary"))
+    assert summary["active_count"] == 0 and summary["next_30_days"] == 0
+    assert data_of(auth_client.get(URL))[0]["ended"] is True
+
+
+def test_a_trial_counts_towards_the_estimate_once_its_first_charge_is_near(auth_client, workspace):
+    make_sub(
+        workspace, status="Trial", amount=Decimal("300"), renewal_date=today() + timedelta(days=10)
+    )
+    make_sub(
+        workspace, status="Trial", amount=Decimal("999"), renewal_date=today() + timedelta(days=300)
+    )
+    data = data_of(auth_client.get(f"{URL}/summary"))
+    assert Decimal(str(data["monthly_estimate"])) == Decimal("300.00")
+    assert data["active_count"] == 2 and data["upcoming_count"] == 1

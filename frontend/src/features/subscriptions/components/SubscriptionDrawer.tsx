@@ -14,7 +14,7 @@ import { Badge, Button, Overline } from "@/shared/ui/primitives";
 import { DetailsDrawer, type DetailItem } from "@/shared/ui/DetailsDrawer";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { formatCurrency, formatDate } from "@/shared/lib/format";
-import { displayStatus, isRunning } from "../constants";
+import { displayStatus } from "../constants";
 import type { Subscription } from "../types";
 import { ServiceLogo } from "./ServiceLogo";
 
@@ -36,9 +36,13 @@ export function SubscriptionDrawer({
   onDelete: () => void;
 }) {
   const paused = item.status === "Paused";
-  const running = isRunning(item);
+  const running = item.status === "Active" || item.status === "Trial";
+  const finished = running && !item.paymentDue;
   const details: DetailItem[] = [
+    { label: "For", value: item.forWhom || "Not specified" },
+    { label: "Mobile, account or consumer number", value: item.accountNumber || "Not specified" },
     { label: "Start date", value: formatDate(item.startDate) },
+    { label: "End date", value: item.endDate ? formatDate(item.endDate) : "No end date" },
     { label: "Payment method", value: item.paymentMethod || "Not specified" },
     { label: "Payment account", value: item.paymentAccount || "Not specified" },
     { label: "Last payment", value: item.lastPaidOn ? formatDate(item.lastPaidOn) : "Not recorded yet" },
@@ -75,7 +79,7 @@ export function SubscriptionDrawer({
       stackedActions
       actions={
         <>
-          {running && (
+          {item.paymentDue && (
             <Button onClick={onPaid}>
               <Check size="0.9375rem" />
               Mark payment as paid
@@ -109,15 +113,31 @@ export function SubscriptionDrawer({
         <strong className="text-4xl tracking-tight">
           {formatCurrency(item.amount)}{" "}
           <small className="text-sm font-medium tracking-normal text-subtle-foreground">
-            / {item.frequency.toLowerCase()}
+            · {item.cycleLabel.toLowerCase()}
           </small>
         </strong>
         <div className="flex items-center gap-1.75 text-2xs text-muted-foreground">
           <CalendarClock size="0.9375rem" />
           <span>
-            {running ? "Renews on" : "Next renewal"} <b className="text-foreground">{formatDate(item.renewalDate)}</b>
+            {finished
+              ? item.ended
+                ? "Ended on"
+                : "Ends on"
+              : item.status === "Trial"
+                ? "First charge on"
+                : running
+                  ? "Renews on"
+                  : "Next renewal"}{" "}
+            <b className="text-foreground">
+              {formatDate(finished && item.endDate ? item.endDate : item.renewalDate)}
+            </b>
           </span>
         </div>
+        {item.status === "Trial" && (
+          <small className="text-2xs text-subtle-foreground">
+            Free for now. Cancel before this date to avoid being charged {formatCurrency(item.amount)}.
+          </small>
+        )}
       </div>
     </DetailsDrawer>
   );

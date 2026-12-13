@@ -15,7 +15,6 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   href: string;
-  count?: number;
 }
 
 /**
@@ -28,7 +27,7 @@ export const navItems: NavItem[] = [
   { label: "Loans & EMIs", icon: CircleDollarSign, href: "/loans" },
   { label: "Subscriptions", icon: RefreshCw, href: "/subscriptions" },
   { label: "Bills & Payments", icon: CreditCard, href: "/bills" },
-  { label: "Reminders", icon: Clock3, href: "/reminders", count: 3 },
+  { label: "Reminders", icon: Clock3, href: "/reminders" },
   { label: "Analytics", icon: TrendingUp, href: "/analytics" },
 ];
 

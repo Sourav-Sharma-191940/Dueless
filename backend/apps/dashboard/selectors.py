@@ -8,7 +8,7 @@ from apps.bills.rules import bill_status
 from apps.documents import selectors as document_selectors
 from apps.loans import selectors as loan_selectors
 from apps.subscriptions import selectors as subscription_selectors
-from apps.subscriptions.rules import EXPIRING_SOON_DAYS
+from apps.subscriptions.rules import EXPIRING_SOON_DAYS, cycle_label
 from apps.transactions.models import Transaction
 
 ZERO = Decimal("0.00")
@@ -47,13 +47,14 @@ def _upcoming_payments(workspace, today: date) -> list[dict]:
             }
         )
     for sub in subscription_selectors.upcoming(workspace, today):
+        cycle = cycle_label(sub.frequency, sub.interval_count, sub.interval_unit)
         days = (sub.renewal_date - today).days
         items.append(
             {
                 "kind": "Subscription",
                 "id": sub.id,
                 "title": sub.name,
-                "meta": f"Subscription · {sub.frequency}",
+                "meta": f"Subscription · {cycle}",
                 "due_date": sub.renewal_date,
                 "amount": sub.amount,
                 "status": "Overdue"

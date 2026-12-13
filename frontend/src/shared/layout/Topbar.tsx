@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Bell, Clock3, FileText, LogOut, Plus, Search, Settings } from "lucide-react";
+import { Bell, Clock3, LogOut, Plus, Search, Settings } from "lucide-react";
+import { useAttention } from "./useAttention";
+import { formatDate } from "@/shared/lib/format";
 import { navItems, settingsNav } from "@/shared/config/nav";
 import { initialsOf, useCurrentUser } from "@/shared/auth/session";
 import { useSignOut } from "@/shared/auth/useSignOut";
@@ -22,15 +24,11 @@ function usePageTitle(pathname: string): string {
   return match?.label ?? "Dashboard";
 }
 
-const notifications = [
-  { icon: Clock3, tone: "amber", title: "Electricity bill due soon", meta: "Due in 3 days · ₹2,840" },
-  { icon: FileText, tone: "rose", title: "Passport renewal", meta: "Expires in 32 days" },
-] as const;
-
 export function Topbar() {
   const title = usePageTitle(usePathname());
   const user = useCurrentUser();
   const signOut = useSignOut();
+  const { count, items: notifications } = useAttention();
   const [query, setQuery] = useState("");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 
@@ -61,7 +59,9 @@ export function Topbar() {
             <DropdownMenu.Trigger asChild>
               <Button variant="icon" ariaLabel="Notifications">
                 <Bell size="1.1875rem" />
-                <span aria-hidden className="absolute top-2 right-2 size-1.5 rounded-full border border-card bg-destructive" />
+                {count > 0 && (
+                  <span aria-hidden className="absolute top-2 right-2 size-1.5 rounded-full border border-card bg-destructive" />
+                )}
               </Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
@@ -72,20 +72,29 @@ export function Topbar() {
                 className="z-(--z-dropdown) w-80 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-menu data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
               >
                 <div className="flex items-center justify-between px-2.5 pt-2.25 pb-3 text-base font-bold">
-                  Notifications <Badge tone="indigo">3 new</Badge>
+                  Notifications {count > 0 && <Badge tone="indigo">{count} need attention</Badge>}
                 </div>
-                {notifications.map(({ icon: Icon, tone, title: itemTitle, meta }) => (
-                  <DropdownMenu.Item
-                    key={itemTitle}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-xs border-t border-border p-2.5 outline-none data-highlighted:bg-accent"
-                  >
-                    <IconTile tone={tone}>
-                      <Icon size="1.0625rem" />
-                    </IconTile>
-                    <span className="flex flex-col gap-0.75">
-                      <strong className="text-sm">{itemTitle}</strong>
-                      <small className="text-xs text-muted-foreground">{meta}</small>
-                    </span>
+                {notifications.length === 0 && (
+                  <p className="border-t border-border px-2.5 py-4 text-center text-sm text-muted-foreground">
+                    You&apos;re all caught up. Nothing is overdue or due today.
+                  </p>
+                )}
+                {notifications.map((item) => (
+                  <DropdownMenu.Item key={item.id} asChild>
+                    <Link
+                      href="/reminders"
+                      className="flex cursor-pointer items-center gap-2.5 rounded-xs border-t border-border p-2.5 outline-none data-highlighted:bg-accent"
+                    >
+                      <IconTile tone={item.status === "Overdue" ? "rose" : "amber"}>
+                        <Clock3 size="1.0625rem" />
+                      </IconTile>
+                      <span className="flex min-w-0 flex-col gap-0.75">
+                        <strong className="truncate text-sm">{item.title}</strong>
+                        <small className="text-xs text-muted-foreground">
+                          {item.status === "Overdue" ? "Overdue since" : "Due"} {formatDate(item.dueDate)}
+                        </small>
+                      </span>
+                    </Link>
                   </DropdownMenu.Item>
                 ))}
               </DropdownMenu.Content>

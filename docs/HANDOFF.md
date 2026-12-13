@@ -10,7 +10,6 @@ A personal command center: expenses, loans/EMIs, subscriptions, bills, reminders
 
 - `frontend/`: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, TanStack Query, React Hook Form + Zod.
 - `backend/`: Django 5.2 LTS, DRF, PostgreSQL 16, Argon2. Modular monolith, workspace-based multi-tenancy.
-- `docs/architecture/phase-0-architecture.md`: the full design (AWS, S3, Redis/Celery, paid plans, AI, phases). It is a **draft, not yet approved** by the user; some open questions in its section 15 are unanswered.
 
 The user wants a production-grade app that can scale to millions of users, using free tiers for now (AWS credits, free services) and paid later. PostgreSQL was chosen over MongoDB (explained and accepted in the design doc).
 
@@ -23,8 +22,8 @@ The user wants a production-grade app that can scale to millions of users, using
 | Loans (+ EMI schedule, repayments), Subscriptions, Bills (+ payments) | **Real** end to end (backend + frontend, verified in a browser 1 Dec 2026). Their `data.ts` fixtures are deleted |
 | Documents (upload, download, categories, expiry, loan link, storage choice) | **Real** locally (file stored on disk, verified in a browser). **S3 and Google Drive code is written and tested against stubs/a fake only; never run against real AWS or Google** |
 | Reminders (create, complete with next occurrence, snooze, calendar) | **Real** end to end. Notification preference is stored; **no alerts are sent yet** |
-| Dashboard, Analytics | **Real** end to end, computed on the server from the real records. Analytics' savings goal is empty until Settings exists |
-| Settings | Frontend only. **Profile save, change password, active sessions and Delete account are fake** (they only touch the browser; "Delete account" does NOT delete anything server-side). Do not trust them until Settings is wired |
+| Dashboard, Analytics | **Real** end to end, computed on the server from the real records. Analytics' savings goal is still empty (Settings has no field for it yet) |
+| Settings (profile, preferences, notification flags, change password, active sessions, delete account) | **Real** end to end (13 Dec 2026, uncommitted; browser-checked). Preferences are stored, but **currency and date format are not applied across the app yet** (amounts stay ₹, dates stay DD MMM YYYY). The start page is applied after sign-in. Notification flags are stored; **no alerts are sent yet** |
 | Google sign-in, mobile OTP, forgot/reset password | **Removed** (they were demo-only). To be rebuilt on the real backend |
 | Email verification | Not built. `User.email_verified_at` exists but is never set |
 | Docker, Celery, Redis, CI, AWS, Terraform | Not started (Docker is not installed on this Mac) |
@@ -128,7 +127,7 @@ Connect one feature at a time: backend app + tests, then frontend `api.ts`/hooks
 4. ~~Reminders~~: done.
 5. ~~Documents~~: done for local storage. **Still to do for S3/Drive:** create the bucket (private, encrypted, CORS for the app origin) and the Google OAuth client (see `backend/README.md`), set the env vars, and run one real upload/download against each. Until then they are untested against the real services.
 6. ~~Dashboard and Analytics~~: done.
-7. **Settings.** Profile update, change password (revoke other sessions), user settings (currency, date format, start page, notification flags), a `UserSession` table to power "Active sessions", account deletion (explicit service, because workspace owner FKs are `PROTECT`). **This also removes the fake buttons.**
+7. ~~Settings~~: done (13 Dec 2026). `UserSettings` and `UserSession` tables (migration `accounts.0002`, applied to staging); endpoints `GET/PATCH /settings`, `PATCH /profile`, `POST /auth/password` (signs out other devices), `GET/DELETE /auth/sessions`, `DELETE /account`. Sessions are recorded at sign-in (device from the User-Agent, IP from `REMOTE_ADDR`, no location) and kept fresh by `DeviceActivityMiddleware`. Account deletion wipes every record in the user's workspaces (found through the workspace FKs, retried until PROTECT order works out), deletes stored files, then the user; it refuses with 409 while the user owns a workspace other people still belong to. **Still open:** apply currency/date format app-wide; savings goal for Analytics; deletion asks for no password.
 8. The user's backlog and research items (insurance, loan changes, budgets/accounts, investments, environments, Drive/S3 setup, server-driven UI) are in **section 10**, with a suggested order in 10.9. After those: Google sign-in (frontend sends a Google ID token, backend verifies it; link to an existing account only if its email is verified), email verification and password reset (console email backend in dev, SES later), mobile OTP behind a swappable SMS interface, family workspaces + invitations, Dockerfile/compose, GitHub Actions CI, AWS deployment.
 
 ## 7. Decisions pending from the user
@@ -142,7 +141,7 @@ Added by the user's backlog (details in section 10): mobile app technology and t
 ## 8. Known gaps and risks
 
 - Reminders: nothing is delivered. The notification preference and `enabled` flag are stored for when email/push exist. Reminders are not linked to bills, loans or documents (the "related item" is free text).
-- Analytics/Dashboard: all dates and "this month" follow the server's UTC clock, so for a few hours each night in India the page can be a day behind the user's calendar. The savings goal is empty until Settings.
+- Analytics/Dashboard: all dates and "this month" follow the server's UTC clock, so for a few hours each night in India the page can be a day behind the user's calendar. The savings goal is empty: Settings has no field for it yet.
 
 - Documents: an upload that is started but never finished leaves a `pending` record (hidden from lists) and, for S3, possibly a stray object. A clean-up job is not written. No malware scan. A document download link opened in a new tab cannot carry `X-Workspace-Id`, so it only works for the Personal workspace until workspace switching is built.
 - Google Drive: refresh tokens are encrypted with `FIELD_ENCRYPTION_KEY`; rotating the key needs a re-encryption step that does not exist. If a user removes Dueless's access in their Google account, the connection is cleared the next time it is used and they must reconnect.
@@ -163,6 +162,9 @@ Added by the user's backlog (details in section 10): mobile app technology and t
 - Don't commit, push or delete outside the requested scope without being asked. Never kill processes you didn't start (port 3000 belongs to another project).
 - The user prefers plain, short explanations and wants honest status, including what is still fake.
 - Keep a running list of verification evidence in the reply (tests run, browser checks), not just "done".
+- **Save tokens (10 Dec 2026):** don't run tests or browser checks after minor changes; run `ruff`, `tsc` and `eslint`, and run the full checks only when the user asks or the change is large. The backend tests run on GitHub Actions on every push.
+- **When the user says delete, delete:** an explicit delete instruction is the confirmation; don't ask again.
+- Think like a user filling the form: fewest fields, progressive disclosure, Indian household cases first.
 
 ## 10. Backlog and research (recorded from the user's questions, 1 Dec 2026)
 
@@ -268,7 +270,7 @@ Everything here is a **proposal, not a decision**. Each item says what exists to
 
 ### 10.9 Suggested order (to confirm with the user)
 
-0. **Commit the current work** (branch or `main`), and copy the Playwright scripts from `/tmp/pw` into the repo.
+0. **Next up (decided 10 Dec 2026): Subscriptions, then Bills, for Indian households (10.11).**
 1. Settings, token auth and sessions: removes the last fake buttons and unblocks mobile.
 2. Loan "Change EMI", settlement amount on close, balance adjustment (10.2): small, asked for explicitly.
 2a. Attach files inside every form (10.10): do it before building more forms, so Accounts, Insurance and Investments get it from the start.
@@ -294,3 +296,15 @@ Everything here is a **proposal, not a decision**. Each item says what exists to
   - When a record is deleted, should its files stay in Documents or be deleted too?
   - Should each attached file also get an expiry date in the form (useful for insurance renewals and ID documents)?
   - One file or many per form? Maximum size per file (the Documents upload limit applies today)?
+
+### 10.11 Subscriptions and Bills for Indian households (next, decided 10 Dec 2026)
+
+No new tab is needed. Where a payment goes: repaying borrowed money = **Loans**; a fixed plan chosen and paid upfront (prepaid recharge, OTT, gym, prepaid broadband, DTH) = **Subscriptions**; money owed by a date, set by someone else or a fee (electricity, piped gas, LPG, rent, maintenance, school/college/tuition fees, maid, postpaid mobile, insurance premiums, and SIP/RD/PPF contributions for now) = **Bills**; a one-off spend = **Expenses**; a date with nothing to pay (FD or bond maturity, passport) = **Reminders**. Investments and Insurance become their own tabs later.
+
+Build in this order:
+1. **Subscriptions (built 11-13 Dec 2026, not committed):** cycle of every N days/weeks/months (`frequency` "Custom"; 28/56/84/365-day recharges), account or consumer number, who it is for (free text with chips, incl. Friend), end date, free trial (status Trial; "first charge on" is the renewal date), presets (Recharge, WiFi, DTH, OTT, Gym). The Add form is now a 3-step wizard like Loans, and suggests the next renewal date from the start date and cycle. Late payment keeps the cycle (next date counts from the old due date), by the user's decision. Migration `subscriptions.0002` is applied to staging. `ruff`, `tsc`, `eslint` clean; a 17-step Playwright run against the real app passed (script was in the scratchpad, not the repo); **the new backend tests have not run yet (they run on GitHub Actions on push).** Not built: a separate "auto-debit vs pay manually" flag, a trial-cost field (the Rs 1 mandate).
+2. **Bills:** the same, plus reminder timing (1/3/7/30 days before, as Subscriptions have), every 2 months, pause months (school van in holidays), a fixed number of payments (coaching instalments, RD, chit fund), custom due dates with their own amounts (school term fees, property tax), and wording for variable amounts ("usual amount; enter the actual when paying"). Presets: Electricity, Piped gas, LPG, Rent, Maintenance, School fee, Tuition, Maid, Insurance, SIP.
+3. **Investments tab** (SIP, RD, PPF, NPS, chit fund, FD, bonds, SGB): money in and out, coupon and maturity dates.
+4. **Insurance tab** (10.1).
+
+The user keeps a fuller catalogue (53 entries with tab, cycle and amount type) in a private Claude doc, "Dueless: where each payment goes".

@@ -5,10 +5,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.common.csrf import CsrfProtected
+from apps.common.exceptions import Conflict
 
-from .. import services
+from .. import devices, services
 from ..exceptions import InvalidCredentialsError
-from .serializers import LoginSerializer, SignupSerializer, user_payload
+from .serializers import (
+    LoginSerializer,
+    PasswordChangeSerializer,
+    ProfileSerializer,
+    SettingsSerializer,
+    SignupSerializer,
+    apply_settings,
+    session_payload,
+    settings_payload,
+    user_payload,
+)
 from .throttles import LoginIPThrottle, SignupIPThrottle
 
 
@@ -91,3 +102,63 @@ class LogoutView(APIView):
 class MeView(APIView):
     def get(self, request):
         return Response(user_payload(request.user))
+
+
+class ProfileView(APIView):
+    def patch(self, request):
+        serializer = ProfileSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            user = services.update_profile(request.user, **serializer.validated_data)
+        except services.EmailInUse:
+            return _field_error("email", "An account with this email already exists.")
+        except services.PhoneInUse:
+            return _field_error("phone", "This mobile number is already used by another account.")
+        return Response(user_payload(user))
+
+
+class PasswordView(APIView):
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data, context={"user": request.user})
+        serializer.is_valid(raise_exception=True)
+        try:
+            services.change_password(request, request.user, **serializer.validated_data)
+        except services.WrongPassword:
+            return _field_error("current_password", "That isn't your current password.")
+        return Response(None)
+
+
+class SettingsView(APIView):
+    def get(self, request):
+        return Response(settings_payload(services.get_settings(request.user)))
+
+    def patch(self, request):
+        serializer = SettingsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        settings = services.get_settings(request.user)
+        apply_settings(settings, serializer.validated_data)
+        return Response(settings_payload(settings))
+
+
+class SessionsView(APIView):
+    def get(self, request):
+        devices.ensure_current(request)
+        key = request.session.session_key
+        return Response([session_payload(item, key) for item in devices.list_for(request.user)])
+
+    def delete(self, request):
+        devices.sign_out_others(request.user, request.session.session_key)
+        return Response(None)
+
+
+class AccountView(APIView):
+    def delete(self, request):
+        try:
+            services.delete_account(request.user)
+        except services.SharedWorkspaceOwner:
+            raise Conflict(
+                "You own a shared workspace that other people still use. "
+                "Remove them or hand it over before deleting your account."
+            ) from None
+        services.end_session(request)
+        return Response(None)

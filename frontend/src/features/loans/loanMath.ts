@@ -1,3 +1,7 @@
+import { addMonthsISO } from "@/shared/lib/format";
+
+export { addMonthsISO };
+
 /**
  * Loan arithmetic for the add form, using the reducing-balance EMI method Indian lenders use:
  *
@@ -105,18 +109,6 @@ export function interestForLastEmi(principal: number, emi: number, months: numbe
   if (!valid(principal, months) || !(emi > 0) || !(last > 0)) return null;
   const interest = Math.round((emi * (months - 1) + last - principal) * 100) / 100;
   return interest < 0 ? null : interest;
-}
-
-/**
- * `iso` ("YYYY-MM-DD") moved by `months`, keeping its day of the month where the month has it
- * (31 Jan + 1 → 28/29 Feb), as the server's schedule does.
- */
-export function addMonthsISO(iso: string, months: number): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  const target = new Date(Date.UTC(year, month - 1 + months, 1));
-  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
-  target.setUTCDate(Math.min(day, lastDay));
-  return target.toISOString().slice(0, 10);
 }
 
 /** How many monthly EMIs from `firstEmi` fell due before `today`, at most `tenure`. */

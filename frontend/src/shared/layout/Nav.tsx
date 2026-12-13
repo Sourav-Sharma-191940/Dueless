@@ -7,6 +7,7 @@ import { Button } from "@/shared/ui/primitives";
 import { useSignOut } from "@/shared/auth/useSignOut";
 import { cn } from "@/shared/lib/utils";
 import { navItems, settingsNav, type NavItem } from "@/shared/config/nav";
+import { useAttention } from "./useAttention";
 import { initialsOf, useCurrentUser } from "@/shared/auth/session";
 
 /*
@@ -36,11 +37,13 @@ export function Brand({ collapsible = false }: { collapsible?: boolean }) {
 
 function NavLink({
   item,
+  count,
   active,
   collapsible,
   onNavigate,
 }: {
-  item: Pick<NavItem, "label" | "icon" | "href" | "count">;
+  item: Pick<NavItem, "label" | "icon" | "href">;
+  count?: number;
   active: boolean;
   collapsible: boolean;
   onNavigate?: () => void;
@@ -60,14 +63,14 @@ function NavLink({
     >
       <Icon size="1.125rem" strokeWidth={1.8} className="shrink-0" />
       <span className={cn(collapsible && "max-md:sr-only")}>{item.label}</span>
-      {item.count ? (
+      {count ? (
         <span
           className={cn(
             "ml-auto grid h-5 min-w-5 place-items-center rounded-md bg-primary-muted text-xs font-bold text-primary-strong",
             collapsible && "max-md:absolute max-md:top-0.5 max-md:right-1 max-md:h-3.75 max-md:min-w-3.75 max-md:text-3xs",
           )}
         >
-          {item.count}
+          {count}
         </span>
       ) : null}
     </Link>
@@ -92,6 +95,7 @@ export function NavContent({ collapsible = false, onNavigate }: { collapsible?: 
   const pathname = usePathname();
   const user = useCurrentUser();
   const signOut = useSignOut();
+  const { count: reminderCount } = useAttention();
   return (
     <>
       <Brand collapsible={collapsible} />
@@ -101,6 +105,7 @@ export function NavContent({ collapsible = false, onNavigate }: { collapsible?: 
           <NavLink
             key={item.href}
             item={item}
+            count={item.href === "/reminders" ? reminderCount : undefined}
             active={isActive(pathname, item.href)}
             collapsible={collapsible}
             onNavigate={onNavigate}

@@ -21,9 +21,11 @@ export interface Settings {
 }
 
 export interface ActiveSession {
-  id: number;
+  id: string;
   device: string;
-  location: string;
+  /** The address the device connected from, when known. */
+  ipAddress: string | null;
+  /** ISO date-time. */
   lastActive: string;
   current: boolean;
 }
@@ -43,9 +45,3 @@ export const defaultSettings: Settings = {
     push: false,
   },
 };
-
-export const sessionFixtures: ActiveSession[] = [
-  { id: 1, device: "Chrome on macOS", location: "Mumbai, IN", lastActive: "Active now", current: true },
-  { id: 2, device: "Safari on iPhone", location: "Mumbai, IN", lastActive: "2 hours ago", current: false },
-  { id: 3, device: "Firefox on Windows", location: "Pune, IN", lastActive: "5 days ago", current: false },
-];

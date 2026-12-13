@@ -6,15 +6,16 @@ import { Laptop, Smartphone, Trash2 } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { ApiError } from "@/shared/lib/api/types";
 import { Badge, Button, IconTile } from "@/shared/ui/primitives";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Field, FormGrid, PasswordInput } from "@/shared/ui/form";
 import { toast } from "@/shared/ui/toast";
 import { useSessionActions } from "@/shared/auth/session";
+import { timeAgo } from "@/shared/lib/format";
 import { passwordSchema } from "@/shared/lib/validation";
-import { isBackendConfigured } from "@/shared/lib/api/client";
 import { useChangePassword, useDeleteAccount, useRevokeOtherSessions, useSessions } from "../hooks";
-import { SettingRow, SettingsSection } from "./SettingsSection";
+import { SettingsSection } from "./SettingsSection";
 
 const passwordFormSchema = z
   .object({
@@ -55,7 +56,15 @@ function ChangePassword() {
           reset();
           toast.success("Password changed");
         },
-        onError: (error) => setError("root", { message: error.message || "Couldn't change your password." }),
+        onError: (error) => {
+          const details = error instanceof ApiError ? error.details : undefined;
+          const current = details?.currentPassword?.[0];
+          const next = details?.newPassword?.[0];
+          if (current) setError("currentPassword", { message: current });
+          if (next) setError("newPassword", { message: next });
+          if (!current && !next)
+            setError("root", { message: error.message || "Couldn't change your password." });
+        },
       },
     );
 
@@ -72,7 +81,11 @@ function ChangePassword() {
       >
         <FormGrid className="max-w-md">
           <Field label="Current password" required error={errors.currentPassword?.message}>
-            <PasswordInput autoComplete="current-password" invalid={!!errors.currentPassword} {...register("currentPassword")} />
+            <PasswordInput
+              autoComplete="current-password"
+              invalid={!!errors.currentPassword}
+              {...register("currentPassword")}
+            />
           </Field>
           <Field
             label="New password"
@@ -80,13 +93,24 @@ function ChangePassword() {
             error={errors.newPassword?.message}
             hint="At least 8 characters, with a letter and a number."
           >
-            <PasswordInput autoComplete="new-password" invalid={!!errors.newPassword} {...register("newPassword")} />
+            <PasswordInput
+              autoComplete="new-password"
+              invalid={!!errors.newPassword}
+              {...register("newPassword")}
+            />
           </Field>
           <Field label="Confirm new password" required error={errors.confirmPassword?.message}>
-            <PasswordInput autoComplete="new-password" invalid={!!errors.confirmPassword} {...register("confirmPassword")} />
+            <PasswordInput
+              autoComplete="new-password"
+              invalid={!!errors.confirmPassword}
+              {...register("confirmPassword")}
+            />
           </Field>
           {errors.root && (
-            <p role="alert" className="rounded-sm bg-destructive-soft p-2.5 text-2xs text-destructive">
+            <p
+              role="alert"
+              className="rounded-sm bg-destructive-soft p-2.5 text-2xs text-destructive"
+            >
               {errors.root.message}
             </p>
           )}
@@ -104,29 +128,40 @@ function Sessions() {
   return (
     <SettingsSection
       title="Active sessions"
-      subtitle={isBackendConfigured ? "Devices signed in to your account." : "Sample data: real sessions appear once the backend is connected."}
+      subtitle="Devices signed in to your account."
       footer={
         <Button
           variant="secondary"
           disabled={others === 0 || revoke.isPending}
-          onClick={() => revoke.mutate(undefined, { onSuccess: () => toast.success("Signed out of other devices") })}
+          onClick={() =>
+            revoke.mutate(undefined, {
+              onSuccess: () => toast.success("Signed out of other devices"),
+            })
+          }
         >
           Sign out other devices
         </Button>
       }
     >
+      {sessions.length === 0 && (
+        <p className="text-xs text-muted-foreground">No devices to show.</p>
+      )}
       <ul>
         {sessions.map((item) => {
           const Icon = /iPhone|Android/.test(item.device) ? Smartphone : Laptop;
           return (
-            <li key={item.id} className="flex items-center gap-3 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0">
+            <li
+              key={item.id}
+              className="flex items-center gap-3 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
+            >
               <IconTile tone="slate">
                 <Icon size="1.0625rem" />
               </IconTile>
               <span className="flex min-w-0 flex-1 flex-col gap-0.75">
                 <strong className="truncate text-xs">{item.device}</strong>
                 <small className="text-2xs text-subtle-foreground">
-                  {item.location} · {item.lastActive}
+                  {item.ipAddress ? `${item.ipAddress} · ` : ""}
+                  {item.current ? "Active now" : timeAgo(item.lastActive)}
                 </small>
               </span>
               {item.current && <Badge tone="emerald">This device</Badge>}
@@ -158,15 +193,14 @@ function DeleteAccount() {
       <SettingsSection
         tone="danger"
         title="Delete account"
-        subtitle="Permanently remove your account and all of its data."
-      >
-        <SettingRow title="Delete this account" description="This can't be undone. Export anything you need first.">
+        subtitle="Permanently remove your account and all of its data. This can't be undone, so export anything you need first."
+        footer={
           <Button variant="danger" onClick={() => setConfirming(true)}>
             <Trash2 size="0.9375rem" />
             Delete account
           </Button>
-        </SettingRow>
-      </SettingsSection>
+        }
+      />
       {confirming && (
         <ConfirmDialog
           title="Delete your account?"

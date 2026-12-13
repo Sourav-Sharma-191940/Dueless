@@ -30,11 +30,11 @@ import {
 } from "@/shared/ui/layout";
 import { CellMain, CellStack, DataTable, TBody, TD, TH, THead, TR } from "@/shared/ui/table";
 import { exportCsv } from "@/shared/lib/export-csv";
-import { describeDays, formatCurrency, formatDate } from "@/shared/lib/format";
+import { formatCurrency, formatDate } from "@/shared/lib/format";
 import {
   billingFrequencies,
   displayStatus,
-  isRunning,
+  renewalNote,
   statusFilters,
   subscriptionCategories,
 } from "./constants";
@@ -88,10 +88,12 @@ export function SubscriptionsPage() {
   const visible = useMemo(() => {
     const filtered = subscriptions.filter(
       (item) =>
-        `${item.name} ${item.plan} ${item.category}`.toLowerCase().includes(query.toLowerCase()) &&
+        `${item.name} ${item.plan} ${item.category} ${item.forWhom} ${item.accountNumber}`.toLowerCase().includes(query.toLowerCase()) &&
         (category === "All categories" || item.category === category) &&
         (status === "All statuses" ||
-          (status === "Expiring soon" ? item.expiringSoon : item.status === status)) &&
+          (status === "Expiring soon" || status === "Ended"
+            ? displayStatus(item) === status
+            : item.status === status && !item.ended)) &&
         (frequency === "All frequencies" || item.frequency === frequency),
     );
     if (sort === "Amount: high to low") return [...filtered].sort((a, b) => b.amount - a.amount);
@@ -140,14 +142,29 @@ export function SubscriptionsPage() {
 
   const exportData = () =>
     exportCsv("personal-command-center-subscriptions", [
-      ["Subscription", "Category", "Plan", "Amount", "Frequency", "Renewal", "Payment method", "Status"],
+      [
+        "Subscription",
+        "Category",
+        "Plan",
+        "For",
+        "Account number",
+        "Amount",
+        "Billing cycle",
+        "Renewal",
+        "End date",
+        "Payment method",
+        "Status",
+      ],
       ...visible.map((item) => [
         item.name,
         item.category,
         item.plan,
+        item.forWhom,
+        item.accountNumber,
         String(item.amount),
-        item.frequency,
+        item.cycleLabel,
         formatDate(item.renewalDate),
+        item.endDate ? formatDate(item.endDate) : "",
         item.paymentMethod,
         displayStatus(item),
       ]),
@@ -323,18 +340,18 @@ export function SubscriptionsPage() {
                   className="outline-none focus-visible:bg-muted"
                 >
                   <TD primary>
-                    <CellMain icon={<ServiceLogo item={item} small />} title={item.name} subtitle={item.plan} />
+                    <CellMain icon={<ServiceLogo item={item} small />} title={item.name} subtitle={[item.plan, item.forWhom].filter(Boolean).join(" · ")} />
                   </TD>
                   <TD label="Category">
                     <Badge tone="slate">{item.category}</Badge>
                   </TD>
                   <TD label="Billing">
-                    <CellStack primary={formatCurrency(item.amount)} secondary={item.frequency} />
+                    <CellStack primary={formatCurrency(item.amount)} secondary={item.cycleLabel} />
                   </TD>
                   <TD label="Next renewal">
                     <CellStack
                       primary={formatDate(item.renewalDate)}
-                      secondary={isRunning(item) ? describeDays(item.renewalInDays) : "Not renewing"}
+                      secondary={renewalNote(item)}
                     />
                   </TD>
                   <TD label="Payment">{item.paymentMethod || "—"}</TD>
@@ -347,7 +364,7 @@ export function SubscriptionsPage() {
                       items={[
                         { label: "View details", icon: ExternalLink, onSelect: () => setSelected(item) },
                         { label: "Edit subscription", icon: Pencil, onSelect: () => openEdit(item) },
-                        ...(isRunning(item)
+                        ...(item.paymentDue
                           ? [{ label: "Mark as paid", icon: Check, onSelect: () => pay(item) }]
                           : []),
                         ...(item.status === "Cancelled"
@@ -407,7 +424,7 @@ export function SubscriptionsPage() {
                 key={item.id}
                 item={item}
                 urgent={item.expiringSoon}
-                dueLabel={describeDays(item.renewalInDays)}
+                dueLabel={renewalNote(item)}
                 onView={() => setSelected(item)}
               />
             ))}

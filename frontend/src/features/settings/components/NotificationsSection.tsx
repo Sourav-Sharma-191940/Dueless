@@ -9,16 +9,32 @@ import { useUpdateSettings } from "../hooks";
 import { SettingRow, SettingsSection } from "./SettingsSection";
 
 const alerts: { key: keyof NotificationSettings; title: string; description: string }[] = [
-  { key: "bills", title: "Bill due dates", description: "Before a bill is due or when it becomes overdue." },
+  {
+    key: "bills",
+    title: "Bill due dates",
+    description: "Before a bill is due or when it becomes overdue.",
+  },
   { key: "emi", title: "Loan EMIs", description: "Upcoming EMI debits and missed payments." },
   { key: "reminders", title: "Reminders", description: "Alerts for the reminders you create." },
-  { key: "renewals", title: "Subscription renewals", description: "Before a subscription renews or its trial ends." },
-  { key: "documents", title: "Document expiry", description: "When a document is about to expire." },
+  {
+    key: "renewals",
+    title: "Subscription renewals",
+    description: "Before a subscription renews or its trial ends.",
+  },
+  {
+    key: "documents",
+    title: "Document expiry",
+    description: "When a document is about to expire.",
+  },
 ];
 
 const channels: { key: keyof NotificationSettings; title: string; description: string }[] = [
   { key: "email", title: "Email", description: "Send alerts to your account email." },
-  { key: "push", title: "Push notifications", description: "Send alerts to this browser or device." },
+  {
+    key: "push",
+    title: "Push notifications",
+    description: "Send alerts to this browser or device.",
+  },
 ];
 
 export function NotificationsSection({ settings }: { settings: Settings }) {
@@ -48,9 +64,14 @@ export function NotificationsSection({ settings }: { settings: Settings }) {
       title="Notifications"
       subtitle="Choose what you hear about and where."
       footer={
-        <Button disabled={!dirty || update.isPending} onClick={save}>
-          {update.isPending ? "Saving..." : "Save notifications"}
-        </Button>
+        <>
+          {!dirty && (
+            <span className="mr-auto text-xs text-subtle-foreground">No changes to save.</span>
+          )}
+          <Button disabled={!dirty || update.isPending} onClick={save}>
+            {update.isPending ? "Saving..." : "Save notifications"}
+          </Button>
+        </>
       }
     >
       <h6 className="mb-1">Alerts</h6>

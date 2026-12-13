@@ -1,5 +1,6 @@
 export type SubscriptionStatus = "Active" | "Trial" | "Paused" | "Cancelled";
-export type BillingFrequency = "Weekly" | "Monthly" | "Quarterly" | "Yearly";
+export type BillingFrequency = "Weekly" | "Monthly" | "Quarterly" | "Yearly" | "Custom";
+export type IntervalUnit = "Days" | "Weeks" | "Months";
 
 export interface Subscription {
   id: string;
@@ -12,9 +13,23 @@ export interface Subscription {
   plan: string;
   amount: number;
   frequency: BillingFrequency;
+  /** "Every N units"; set only when `frequency` is "Custom". */
+  intervalCount: number | null;
+  intervalUnit: IntervalUnit | "";
+  /** "Monthly", or for a custom cycle "Every 28 days". */
+  cycleLabel: string;
+  /** Mobile number, subscriber ID or consumer number. */
+  accountNumber: string;
+  forWhom: string;
   /** "YYYY-MM-DD" */
   startDate: string;
   renewalDate: string;
+  /** Nothing is due after this date. */
+  endDate: string | null;
+  /** Running, with a payment still to come. */
+  paymentDue: boolean;
+  /** The end date has passed. */
+  ended: boolean;
   /** Days until the renewal; negative once the date has passed without a payment being recorded. */
   renewalInDays: number;
   /** What the user set. "Expiring soon" is not a status: see `expiringSoon`. */
@@ -36,8 +51,13 @@ export interface SubscriptionInput {
   plan?: string;
   amount: number;
   frequency: BillingFrequency;
+  intervalCount: number | null;
+  intervalUnit: IntervalUnit | "";
+  accountNumber?: string;
+  forWhom?: string;
   startDate: string;
   renewalDate: string;
+  endDate: string | null;
   status: SubscriptionStatus;
   paymentMethod?: string;
   paymentAccount?: string;

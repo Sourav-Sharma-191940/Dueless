@@ -61,3 +61,48 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self) -> str:
         return self.email or self.phone or str(self.id)
+
+
+class UserSettings(models.Model):
+    """One person's preferences and notification choices. Created on first read, with defaults."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="settings")
+    currency = models.CharField(max_length=16, default="INR (₹)")
+    date_format = models.CharField(max_length=16, default="DD MMM YYYY")
+    # Route opened after signing in, e.g. "/" or "/bills".
+    landing_page = models.CharField(max_length=32, default="/")
+    notify_bills = models.BooleanField(default=True)
+    notify_emi = models.BooleanField(default=True)
+    notify_reminders = models.BooleanField(default=True)
+    notify_renewals = models.BooleanField(default=True)
+    notify_documents = models.BooleanField(default=False)
+    notify_email = models.BooleanField(default=True)
+    notify_push = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "user settings"
+
+    def __str__(self) -> str:
+        return f"settings of {self.user_id}"
+
+
+class UserSession(models.Model):
+    """A browser or device signed in to an account: what "Active sessions" lists.
+
+    `session_key` points at Django's own session row. Deleting that row signs the device out.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="device_sessions")
+    session_key = models.CharField(max_length=40, unique=True)
+    device = models.CharField(max_length=80, blank=True, default="")
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "-last_seen_at"], name="usersession_user_seen_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.device or 'device'} of {self.user_id}"

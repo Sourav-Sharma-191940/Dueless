@@ -15,6 +15,13 @@ class Subscription(WorkspaceScopedModel):
         MONTHLY = "Monthly", "Monthly"
         QUARTERLY = "Quarterly", "Quarterly"
         YEARLY = "Yearly", "Yearly"
+        # Every `interval_count` `interval_unit`s: a 28-day recharge, a 6-month broadband plan.
+        CUSTOM = "Custom", "Custom"
+
+    class IntervalUnit(models.TextChoices):
+        DAYS = "Days", "Days"
+        WEEKS = "Weeks", "Weeks"
+        MONTHS = "Months", "Months"
 
     class Status(models.TextChoices):
         ACTIVE = "Active", "Active"
@@ -33,6 +40,17 @@ class Subscription(WorkspaceScopedModel):
     plan = models.CharField(max_length=80, blank=True)
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     frequency = models.CharField(max_length=10, choices=Frequency.choices)
+    # Only for a Custom frequency; empty otherwise.
+    interval_count = models.PositiveSmallIntegerField(null=True, blank=True)
+    interval_unit = models.CharField(
+        max_length=6, choices=IntervalUnit.choices, blank=True, default="", db_default=""
+    )
+    # The number the provider knows the connection by: mobile, subscriber ID, consumer number.
+    account_number = models.CharField(max_length=60, blank=True, default="", db_default="")
+    # "Self", "Mum", a child's name. Free text: there are no family member records yet.
+    for_whom = models.CharField(max_length=60, blank=True, default="", db_default="")
+    # Nothing is due after this date.
+    end_date = models.DateField(null=True, blank=True)
     start_date = models.DateField()
     renewal_date = models.DateField()
     # Day of the month the renewal falls on, so a renewal on the 31st returns to the 31st after a
@@ -57,6 +75,19 @@ class Subscription(WorkspaceScopedModel):
             models.CheckConstraint(
                 condition=models.Q(anchor_day__gte=1) & models.Q(anchor_day__lte=31),
                 name="subscription_anchor_day_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    frequency="Custom",
+                    interval_count__isnull=False,
+                    interval_count__gte=1,
+                    interval_unit__in=["Days", "Weeks", "Months"],
+                )
+                | (
+                    ~models.Q(frequency="Custom")
+                    & models.Q(interval_count__isnull=True, interval_unit="")
+                ),
+                name="subscription_interval_matches_frequency",
             ),
         ]
         indexes = [

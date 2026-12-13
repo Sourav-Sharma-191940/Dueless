@@ -25,17 +25,21 @@ export const useSettings = () => useQuery({ queryKey: settingsKeys.settings(), q
 
 export function useUpdateSettings() {
   const queryClient = useQueryClient();
+  const user = useCurrentUser();
+  const { updateUser } = useSessionActions();
   return useMutation({
     mutationFn: updateSettings,
-    onSuccess: (saved) => queryClient.setQueryData<Settings>(settingsKeys.settings(), saved),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<Settings>(settingsKeys.settings(), saved);
+      updateUser({ ...user, landingPage: saved.preferences.landingPage });
+    },
   });
 }
 
 export function useUpdateProfile() {
-  const user = useCurrentUser();
   const { updateUser } = useSessionActions();
   return useMutation({
-    mutationFn: (input: ProfileInput) => updateProfile(user, input),
+    mutationFn: (input: ProfileInput) => updateProfile(input),
     meta: inlineError,
     onSuccess: (updated: SessionUser) => updateUser(updated),
   });
@@ -56,7 +60,4 @@ export function useRevokeOtherSessions() {
   });
 }
 
-export function useDeleteAccount() {
-  const user = useCurrentUser();
-  return useMutation({ mutationFn: () => deleteAccount(user) });
-}
+export const useDeleteAccount = () => useMutation({ mutationFn: deleteAccount });

@@ -21,6 +21,8 @@ export interface SessionUser {
   name: string;
   email: string;
   phone: string;
+  /** Page opened after signing in (a Settings preference), e.g. "/" or "/bills". */
+  landingPage: string;
   workspaces: SessionWorkspace[];
 }
 
@@ -55,7 +57,7 @@ export function useSession(): SessionState {
   return query.data ? { status: "authenticated", user: query.data } : { status: "anonymous" };
 }
 
-const EMPTY_USER: SessionUser = { id: "", name: "", email: "", phone: "", workspaces: [] };
+const EMPTY_USER: SessionUser = { id: "", name: "", email: "", phone: "", landingPage: "/", workspaces: [] };
 
 /** The signed-in user. Only meaningful inside pages guarded by <AuthGate>. */
 export function useCurrentUser(): SessionUser {

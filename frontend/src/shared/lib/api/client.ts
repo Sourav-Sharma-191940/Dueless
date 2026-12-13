@@ -3,13 +3,6 @@ import { ApiError, type ApiEnvelope, type ResponseMeta } from "./types";
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
 
-/**
- * LEGACY, removed once the last feature that still uses sample data is wired to the API.
- * Always false: features not yet connected keep returning their built-in sample data, so the
- * app stays usable while they are migrated one at a time.
- */
-export const isBackendConfigured = false;
-
 /** Full address of an API path, for links the browser opens itself (a document download). */
 export const apiUrl = (path: string) => `${BASE_URL}${path}`;
 
