@@ -14,7 +14,7 @@ push to main → Backend tests → Deploy workflow → build 2 images → ssh �
 ### 1. The server
 - AWS EC2, region **ap-south-1 (Mumbai)** to sit next to Supabase. Ubuntu 24.04, `t3.small` (2 GB) or bigger, 20 GB disk.
 - Attach an **Elastic IP** so the address never changes.
-- Security group: inbound **22** (SSH, ideally your IP only), **80** and **443** from anywhere. Nothing else.
+- Security group: inbound **22**, **80** and **443**, all from anywhere. GitHub's build machines have changing addresses, so SSH cannot be limited to your IP. That is acceptable because the server accepts SSH keys only (Ubuntu's default); never enable password login.
 - SSH in and install Docker:
   ```bash
   curl -fsSL https://get.docker.com | sudo sh
