@@ -1,0 +1,117 @@
+name: Deploy
+
+# Runs after "Backend tests" passes on main, or by hand from the Actions tab.
+on:
+  workflow_run:
+    workflows: ["Backend tests"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  deploy:
+    # A manual run always goes; an automatic one only when the tests passed.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Check the frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx eslint src
+
+      - name: Work out image names
+        run: |
+          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "OWNER=$owner" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the backend
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/dueless-backend:${{ env.SHA }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/dueless-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build and push the frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=https://${{ vars.DOMAIN }}/api/v1
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/dueless-frontend:${{ env.SHA }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/dueless-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.EC2_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Copy the compose files
+        run: |
+          scp -i ~/.ssh/deploy_key deploy/docker-compose.yml deploy/Caddyfile \
+            "${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/opt/dueless/"
+
+      - name: Deploy
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}" \
+            "GHCR_TOKEN='$GHCR_TOKEN' GHCR_USER='${{ github.actor }}' IMAGE_TAG='${{ env.SHA }}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd /opt/dueless
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          export IMAGE_TAG
+          # Remember the tag so a later `docker compose` on the server uses the same version.
+          grep -v '^IMAGE_TAG=' .env > .env.tmp || true
+          echo "IMAGE_TAG=$IMAGE_TAG" >> .env.tmp && mv .env.tmp .env
+          docker compose pull
+          docker compose run --rm --no-deps backend python manage.py migrate --noinput
+          docker compose up -d --remove-orphans
+          docker image prune -f
+          docker logout ghcr.io
+          REMOTE
+
+      - name: Check the site is up
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "https://${{ vars.DOMAIN }}/api/v1/health"; then echo; exit 0; fi
+            sleep 6
+          done
+          echo "The health check did not pass" >&2
+          exit 1

@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // A self-contained server build, so the production image does not need node_modules.
+  output: "standalone",
 };
 
 export default nextConfig;

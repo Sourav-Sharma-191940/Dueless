@@ -1,0 +1,43 @@
+# Runs on the EC2 server from /opt/dueless. The images are built by GitHub Actions.
+# `.env` next to this file holds the settings and secrets; it is created by hand on the server.
+services:
+  backend:
+    image: ghcr.io/${GHCR_OWNER}/dueless-backend:${IMAGE_TAG:-latest}
+    env_file: .env
+    environment:
+      DOCUMENT_LOCAL_ROOT: /data/private_files
+    volumes:
+      - files:/data/private_files
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/v1/health', headers={'Host': os.environ['DOMAIN']}), timeout=5)"
+      interval: 15s
+      timeout: 8s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    image: ghcr.io/${GHCR_OWNER}/dueless-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  files:
+  caddy_data:
