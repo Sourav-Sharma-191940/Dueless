@@ -3,4 +3,5 @@
  * from here (enforced by ESLint), so internals can change freely.
  */
 export { DocumentsPage } from "./DocumentsPage";
-export { LoanDocumentsPanel } from "./components/LoanDocumentsPanel";
+export { LoanDocumentsPanel, PolicyDocumentsPanel } from "./components/LoanDocumentsPanel";
+export { useAttachFiles } from "./hooks";

@@ -439,3 +439,38 @@ def test_list_query_count_does_not_grow_with_rows(
         upload_document(auth_client, name=f"Doc {i}", loan=str(loan.id) if i % 2 else None)
     with django_assert_max_num_queries(7):
         assert len(data_of(auth_client.get(URL, {"page_size": 12}))) == 12
+
+
+# ── documents attached to an insurance policy ───────────────────────────────
+
+
+def test_a_document_can_belong_to_an_insurance_policy_and_be_filtered_by_it(auth_client, workspace):
+    from apps.insurance.tests.test_insurance_api import make_policy
+
+    policy = make_policy(workspace)
+    data = data_of(start(auth_client, category="Insurance", insurance_policy=str(policy.id)))
+    assert data["insurance_policy"] == str(policy.id)
+    upload_document(auth_client)  # one that belongs to nothing
+    mine = upload_document(auth_client, insurance_policy=str(policy.id))
+    listed = data_of(auth_client.get(f"{URL}?insurance_policy={policy.id}"))
+    assert [d["id"] for d in listed] == [mine["id"]]
+
+
+def test_a_policy_from_another_workspace_cannot_be_linked(auth_client, other_workspace):
+    from apps.insurance.tests.test_insurance_api import make_policy
+
+    theirs = make_policy(other_workspace)
+    response = start(auth_client, insurance_policy=str(theirs.id))
+    assert response.status_code == 400
+    assert "insurance_policy" in response.json()["error"]["details"]
+    assert Document.objects.count() == 0
+
+
+def test_deleting_a_policy_unlinks_its_documents_but_keeps_them(auth_client, workspace):
+    from apps.insurance.tests.test_insurance_api import make_policy
+
+    policy = make_policy(workspace)
+    document = upload_document(auth_client, insurance_policy=str(policy.id))
+    auth_client.delete(f"/api/v1/insurance/{policy.id}")
+    kept = data_of(auth_client.get(f"{URL}/{document['id']}"))
+    assert kept["insurance_policy"] is None

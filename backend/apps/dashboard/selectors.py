@@ -6,6 +6,10 @@ from apps.analytics import selectors as analytics
 from apps.bills import selectors as bill_selectors
 from apps.bills.rules import bill_status
 from apps.documents import selectors as document_selectors
+from apps.insurance import selectors as insurance_selectors
+from apps.insurance.rules import policy_status
+from apps.investments import selectors as investment_selectors
+from apps.investments.rules import holding_status
 from apps.loans import selectors as loan_selectors
 from apps.subscriptions import selectors as subscription_selectors
 from apps.subscriptions.rules import EXPIRING_SOON_DAYS, cycle_label
@@ -17,6 +21,11 @@ ACTIVITY_SHOWN = 5
 CATEGORY_SHOWN = 4
 ALERTS_SHOWN = 4
 WINDOW_DAYS = 30
+
+
+def _payment_status(status: str) -> str:
+    """The three labels the Dashboard shows; a policy or holding has more states than that."""
+    return status if status in ("Overdue", "Due soon") else "Upcoming"
 
 
 def _upcoming_payments(workspace, today: date) -> list[dict]:
@@ -62,6 +71,39 @@ def _upcoming_payments(workspace, today: date) -> list[dict]:
                 else "Due soon"
                 if days <= EXPIRING_SOON_DAYS
                 else "Upcoming",
+            }
+        )
+    for policy in insurance_selectors.upcoming(workspace, today):
+        items.append(
+            {
+                "kind": "Insurance",
+                "id": policy.id,
+                "title": f"{policy.insurer} {policy.kind} premium",
+                "meta": policy.plan_name or policy.insured or policy.premium_frequency,
+                "due_date": policy.next_premium_due,
+                "amount": policy.premium,
+                "status": _payment_status(
+                    policy_status(policy.kind, policy.next_premium_due, policy.end_date, today)
+                ),
+            }
+        )
+    for holding in investment_selectors.upcoming(workspace, today):
+        items.append(
+            {
+                "kind": "Investment",
+                "id": holding.id,
+                "title": f"{holding.name} {holding.contribution_frequency.lower()} instalment",
+                "meta": holding.kind,
+                "due_date": holding.next_contribution_date,
+                "amount": holding.contribution,
+                "status": _payment_status(
+                    holding_status(
+                        holding.closed_on,
+                        holding.maturity_date,
+                        holding.next_contribution_date,
+                        today,
+                    )
+                ),
             }
         )
     return sorted(items, key=lambda item: (item["due_date"], item["title"]))

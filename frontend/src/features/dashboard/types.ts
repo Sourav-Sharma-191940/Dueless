@@ -1,5 +1,5 @@
 export type DashboardPeriod = "last_3_months" | "last_6_months" | "this_year";
-export type PaymentKind = "Loan EMI" | "Bill" | "Subscription";
+export type PaymentKind = "Loan EMI" | "Bill" | "Subscription" | "Insurance" | "Investment";
 export type PaymentStatus = "Overdue" | "Due soon" | "Upcoming";
 
 export interface UpcomingPayment {

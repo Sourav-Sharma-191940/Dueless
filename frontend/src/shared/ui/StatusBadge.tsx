@@ -16,6 +16,7 @@ const statusTones: Record<string, Tone> = {
   // needs attention soon
   "Expiring soon": "amber",
   "Expiring Soon": "amber",
+  "Maturing soon": "amber",
   "Due soon": "amber",
   "Due today": "amber",
   // negative
@@ -28,6 +29,7 @@ const statusTones: Record<string, Tone> = {
   Snoozed: "slate",
   Paused: "slate",
   Closed: "slate",
+  Matured: "slate",
 };
 
 export const toneForStatus = (status: string): Tone => statusTones[status] ?? "slate";

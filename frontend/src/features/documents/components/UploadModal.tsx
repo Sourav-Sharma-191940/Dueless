@@ -37,14 +37,16 @@ function problemWith(file: File): string | null {
   return null;
 }
 
-/** Choose a file, describe it, and upload it. Pass `loanId` to attach it to a loan. */
+/** Choose a file, describe it, and upload it. Pass `loanId` or `policyId` to attach it to that record. */
 export function UploadModal({
   onClose,
   loanId,
+  policyId,
   defaultCategory = "",
 }: {
   onClose: () => void;
   loanId?: string;
+  policyId?: string;
   defaultCategory?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -87,6 +89,7 @@ export function UploadModal({
           expiresOn: values.expiresOn || null,
           notes: values.notes,
           loan: loanId,
+          insurancePolicy: policyId,
           filename: file.name,
           sizeBytes: file.size,
         },
@@ -105,7 +108,7 @@ export function UploadModal({
   return (
     <FormModal
       title="Upload document"
-      subtitle={loanId ? "Add a file to this loan." : "Add a file to your document vault."}
+      subtitle={loanId ? "Add a file to this loan." : policyId ? "Add a file to this policy." : "Add a file to your document vault."}
       onSubmit={handleSubmit(onSubmit)}
       onClose={onClose}
     >

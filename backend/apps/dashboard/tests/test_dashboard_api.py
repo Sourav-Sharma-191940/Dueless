@@ -308,5 +308,5 @@ def test_the_number_of_queries_does_not_grow_with_the_data(
         bill(workspace, f"B{index}", today() + timedelta(days=index + 1))
         subscription(workspace, f"S{index}", today() + timedelta(days=index + 1))
         loan(workspace, name=f"L{index}")
-    with django_assert_max_num_queries(22):
+    with django_assert_max_num_queries(24):
         assert auth_client.get(URL).status_code == 200

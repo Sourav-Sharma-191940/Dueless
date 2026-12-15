@@ -12,6 +12,8 @@ export interface DocumentRecord {
   /** The loan this document belongs to, if any. */
   loan: string | null;
   loanName: string | null;
+  /** The insurance policy this document belongs to, if any. */
+  insurancePolicy: string | null;
   originalFilename: string;
   /** "PDF", "PNG", ... */
   fileType: string;
@@ -40,12 +42,14 @@ export interface DocumentInput {
   notes?: string;
   expiresOn?: string | null;
   loan?: string | null;
+  insurancePolicy?: string | null;
 }
 
 export interface DocumentFilters {
   search?: string;
   category?: string;
   loan?: string;
+  insurancePolicy?: string;
 }
 
 export interface DocumentSummary {

@@ -63,3 +63,25 @@ function useStorageMutation<TInput>(mutationFn: (input: TInput) => Promise<Stora
 export const useSetStorageProvider = () => useStorageMutation(setStorageProvider);
 export const useDisconnectGoogle = () => useStorageMutation(() => disconnectGoogle());
 export const useStartGoogleConnect = () => useMutation({ mutationFn: startGoogleConnect });
+
+/**
+ * Uploads files for a record that was just created. Returns the names of the files that failed, so
+ * the form can say so without losing the record.
+ */
+export function useAttachFiles(link: "loan" | "insurancePolicy", category: string) {
+  const { mutateAsync } = useUploadDocument();
+  return async (recordId: string, files: File[]): Promise<string[]> => {
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        await mutateAsync({
+          file,
+          input: { category, [link]: recordId, filename: file.name, sizeBytes: file.size },
+        });
+      } catch {
+        failed.push(file.name);
+      }
+    }
+    return failed;
+  };
+}

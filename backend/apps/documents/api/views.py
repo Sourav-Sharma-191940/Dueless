@@ -18,7 +18,7 @@ from .serializers import DocumentCreateSerializer, DocumentSerializer, UploadIns
 
 
 class DocumentViewSet(WorkspaceScopedViewSet):
-    queryset = Document.objects.select_related("loan").order_by("-created_at")
+    queryset = Document.objects.select_related("loan", "insurance_policy").order_by("-created_at")
     serializer_class = DocumentSerializer
     filterset_class = DocumentFilter
     # PUT would suggest replacing the file; only PATCH of the details is offered.

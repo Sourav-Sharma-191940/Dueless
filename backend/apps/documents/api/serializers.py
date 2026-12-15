@@ -1,6 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.insurance.models import InsurancePolicy
 from apps.loans.models import Loan
 
 from .. import files
@@ -16,6 +17,10 @@ class DocumentSerializer(serializers.ModelSerializer):
     notes = serializers.CharField(max_length=2000, allow_blank=True, required=False)
     loan = serializers.PrimaryKeyRelatedField(
         queryset=Loan.objects.none(), allow_null=True, required=False
+    )
+
+    insurance_policy = serializers.PrimaryKeyRelatedField(
+        queryset=InsurancePolicy.objects.none(), allow_null=True, required=False
     )
 
     status = serializers.SerializerMethodField()
@@ -34,6 +39,7 @@ class DocumentSerializer(serializers.ModelSerializer):
             "status",
             "loan",
             "loan_name",
+            "insurance_policy",
             "original_filename",
             "file_type",
             "content_type",
@@ -60,6 +66,9 @@ class DocumentSerializer(serializers.ModelSerializer):
             # A document can only point at a loan in its own workspace. Anything else reads as
             # "no such loan", so ids from other workspaces cannot be probed.
             self.fields["loan"].queryset = Loan.objects.filter(workspace=workspace)
+            self.fields["insurance_policy"].queryset = InsurancePolicy.objects.filter(
+                workspace=workspace
+            )
 
     def get_status(self, document) -> str:
         return document_status(document.expires_on, timezone.localdate())
@@ -72,6 +81,9 @@ class DocumentSerializer(serializers.ModelSerializer):
         data = super().to_representation(document)
         if self._loan(document) is None:
             data["loan"] = None
+        policy = document.insurance_policy
+        if policy is None or policy.deleted_at is not None:
+            data["insurance_policy"] = None
         return data
 
     def get_loan_name(self, document) -> str | None:

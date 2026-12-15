@@ -6,6 +6,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check } from "lucide-react";
 import { Button } from "@/shared/ui/primitives";
+import { AttachFiles } from "@/shared/ui/AttachFiles";
+import { toast } from "@/shared/ui/toast";
 import { FormModal } from "@/shared/ui/FormModal";
 import { DialogFooter } from "@/shared/ui/dialog";
 import { AffixInput, Field, FormGrid, FormRow, FormSelect, Input, Textarea } from "@/shared/ui/form";
@@ -310,14 +312,19 @@ export function AddLoanModal({
   loan,
   onClose,
   onSaved,
+  attachFiles,
 }: {
   loan?: Loan;
   onClose: () => void;
   onSaved: (loan: Loan) => void;
+  /** Uploads files for a new loan; returns the names that failed. Supplied by the page route. */
+  attachFiles?: (loanId: string, files: File[]) => Promise<string[]>;
 }) {
   const create = useCreateLoan();
   const update = useUpdateLoan();
-  const saving = create.isPending || update.isPending;
+  const [files, setFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const saving = create.isPending || update.isPending || uploading;
   // Correcting starts at the terms: the name and lender are in "Edit details" too.
   const [step, setStep] = useState(loan ? 1 : 0);
   const [showFees, setShowFees] = useState(!!loan?.serviceCharge);
@@ -439,7 +446,19 @@ export function AddLoanModal({
         interestRate: form.interestRate === "" ? undefined : Number(form.interestRate),
         outstandingAmount: unchangedTotal ? undefined : result.outstanding,
       },
-      options,
+      {
+        onError: showServerErrors,
+        onSuccess: async (saved) => {
+          if (files.length && attachFiles) {
+            setUploading(true);
+            const failed = await attachFiles(saved.id, files);
+            if (failed.length) {
+              toast.error(`Loan saved, but these files didn't upload: ${failed.join(", ")}. Open the loan and use Add document.`);
+            }
+          }
+          onSaved(saved);
+        },
+      },
     );
   };
   // Put each server error on the field the user filled in, and go back to its step.
@@ -700,6 +719,11 @@ export function AddLoanModal({
                   </Field>
                 </div>
               </details>
+              {!loan && attachFiles && (
+                <Field label="Documents" optional hint="Agreement, sanction letter or statements. They are also saved under Documents.">
+                  <AttachFiles files={files} onChange={setFiles} disabled={saving} />
+                </Field>
+              )}
               <p className="text-3xs text-subtle-foreground">
                 The amounts can be corrected until the first payment is recorded. After that, payments are how the
                 balance changes.

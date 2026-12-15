@@ -1,9 +1,14 @@
 /** Indian-rupee amount with lakh/crore grouping, e.g. ₹1,42,000. */
 export const formatCurrency = (value: number) => `₹${value.toLocaleString("en-IN")}`;
 
-/** Compact rupee amount for chart axes, e.g. 120000 → ₹120k. */
-export const formatCompactCurrency = (value: number) =>
-  value >= 1000 ? `₹${Math.round(value / 1000)}k` : `₹${value}`;
+/** Compact rupee amount in Indian units, e.g. 120000 → ₹1.2L, 10000000 → ₹1Cr, 5000 → ₹5k. */
+export function formatCompactCurrency(value: number): string {
+  const trim = (n: number) => String(Math.round(n * 100) / 100);
+  if (value >= 10_000_000) return `₹${trim(value / 10_000_000)}Cr`;
+  if (value >= 100_000) return `₹${trim(value / 100_000)}L`;
+  if (value >= 1000) return `₹${trim(value / 1000)}k`;
+  return `₹${value}`;
+}
 
 /** "2026-10-12" → "12 Oct 2026". Dates are noon-anchored so time zones can't shift the day. */
 export function formatDate(iso: string): string {

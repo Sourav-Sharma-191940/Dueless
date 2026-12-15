@@ -391,6 +391,8 @@ def test_account_endpoints_need_a_session(client):
 def test_deleting_the_account_clears_loans_with_their_payments_and_other_records(
     user, workspace, other_user, other_workspace
 ):
+    from apps.insurance.models import InsurancePolicy, PremiumPayment
+    from apps.investments.models import Holding, InvestmentTransaction
     from apps.loans.models import Loan
     from apps.loans.tests.helpers import make_loan
     from apps.subscriptions.models import Subscription
@@ -415,7 +417,19 @@ def test_deleting_the_account_clears_loans_with_their_payments_and_other_records
         anchor_day=1,
     )
 
+    policy = InsurancePolicy.objects.create(
+        workspace=workspace, kind="Health", insurer="Star", premium=100, premium_frequency="Single"
+    )
+    PremiumPayment.objects.create(policy=policy, amount=100, paid_on=timezone.localdate())
+    holding = Holding.objects.create(workspace=workspace, kind="PPF", name="PPF")
+    InvestmentTransaction.objects.create(
+        holding=holding, kind="Invest", amount=500, date=timezone.localdate()
+    )
+
     assert laptop.delete("/api/v1/account").status_code == 200
+    assert not InsurancePolicy.all_objects.filter(workspace_id=workspace.pk).exists()
+    assert not PremiumPayment.objects.exists() and not InvestmentTransaction.objects.exists()
+    assert not Holding.all_objects.filter(workspace_id=workspace.pk).exists()
 
     assert not Loan.all_objects.filter(pk=loan.pk).exists()
     assert not Subscription.all_objects.filter(workspace_id=workspace.pk).exists()

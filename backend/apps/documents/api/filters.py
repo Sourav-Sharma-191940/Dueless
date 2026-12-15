@@ -12,7 +12,7 @@ class DocumentFilter(django_filters.FilterSet):
 
     class Meta:
         model = Document
-        fields = ["category", "loan"]
+        fields = ["category", "loan", "insurance_policy"]
 
     def filter_search(self, queryset, name, value):
         value = value.strip()

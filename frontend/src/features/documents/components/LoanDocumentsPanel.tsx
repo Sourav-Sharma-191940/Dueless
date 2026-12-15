@@ -14,15 +14,29 @@ import { useDeleteDocument, useDocuments } from "../hooks";
 import type { DocumentRecord } from "../types";
 import { UploadModal } from "./UploadModal";
 
-/** The documents attached to one loan, with upload, download and delete. Shown inside the loan's drawer. */
-export function LoanDocumentsPanel({ loanId }: { loanId: string }) {
-  const { data: documents = [], isPending, isError, refetch } = useDocuments({ loan: loanId });
+/** The documents attached to one loan or insurance policy, with upload, download and delete. Shown in its drawer. */
+function RecordDocumentsPanel({
+  filter,
+  loanId,
+  policyId,
+  label,
+  emptyText,
+  category,
+}: {
+  filter: { loan: string } | { insurancePolicy: string };
+  loanId?: string;
+  policyId?: string;
+  label: string;
+  emptyText: string;
+  category: string;
+}) {
+  const { data: documents = [], isPending, isError, refetch } = useDocuments(filter);
   const remove = useDeleteDocument();
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState<DocumentRecord | null>(null);
 
   return (
-    <section aria-label="Loan documents">
+    <section aria-label={label}>
       <div className="flex items-center justify-between">
         <SectionLabel>Documents</SectionLabel>
         <Button variant="ghost" size="sm" className="mt-5.5" onClick={() => setUploading(true)}>
@@ -35,13 +49,17 @@ export function LoanDocumentsPanel({ loanId }: { loanId: string }) {
       ) : isError ? (
         <p className="text-xs text-muted-foreground">
           Couldn&apos;t load documents.{" "}
-          <button type="button" className="font-semibold text-primary" onClick={() => void refetch()}>
+          <button
+            type="button"
+            className="font-semibold text-primary"
+            onClick={() => void refetch()}
+          >
             Try again
           </button>
         </p>
       ) : documents.length === 0 ? (
         <p className="rounded-sm bg-muted p-3 text-xs leading-4 text-muted-foreground">
-          No documents yet. Add the loan agreement, sanction letter or statements here.
+          {emptyText}
         </p>
       ) : (
         <ul className="grid gap-1.5">
@@ -68,7 +86,11 @@ export function LoanDocumentsPanel({ loanId }: { loanId: string }) {
                 >
                   <Download size="1rem" />
                 </Button>
-                <Button variant="iconGhost" ariaLabel={`Delete ${record.name}`} onClick={() => setDeleting(record)}>
+                <Button
+                  variant="iconGhost"
+                  ariaLabel={`Delete ${record.name}`}
+                  onClick={() => setDeleting(record)}
+                >
                   <Trash2 size="1rem" />
                 </Button>
               </span>
@@ -76,7 +98,14 @@ export function LoanDocumentsPanel({ loanId }: { loanId: string }) {
           ))}
         </ul>
       )}
-      {uploading && <UploadModal loanId={loanId} defaultCategory="Financial" onClose={() => setUploading(false)} />}
+      {uploading && (
+        <UploadModal
+          loanId={loanId}
+          policyId={policyId}
+          defaultCategory={category}
+          onClose={() => setUploading(false)}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title={<>Delete &ldquo;{deleting.name}&rdquo;?</>}
@@ -92,5 +121,29 @@ export function LoanDocumentsPanel({ loanId }: { loanId: string }) {
         />
       )}
     </section>
+  );
+}
+
+export function LoanDocumentsPanel({ loanId }: { loanId: string }) {
+  return (
+    <RecordDocumentsPanel
+      filter={{ loan: loanId }}
+      loanId={loanId}
+      label="Loan documents"
+      emptyText="No documents yet. Add the loan agreement, sanction letter or statements here."
+      category="Financial"
+    />
+  );
+}
+
+export function PolicyDocumentsPanel({ policyId }: { policyId: string }) {
+  return (
+    <RecordDocumentsPanel
+      filter={{ insurancePolicy: policyId }}
+      policyId={policyId}
+      label="Policy documents"
+      emptyText="No documents yet. Add the policy document, premium receipts or claim papers here."
+      category="Insurance"
+    />
   );
 }

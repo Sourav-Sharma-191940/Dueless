@@ -34,6 +34,15 @@ class Document(WorkspaceScopedModel):
         "loans.Loan", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
 
+    # ... or to an insurance policy (policy document, premium receipts, claim papers).
+    insurance_policy = models.ForeignKey(
+        "insurance.InsurancePolicy",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
     # The file. `size_bytes` and `content_type` are set by the server, never taken from the client.
     original_filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=100)
@@ -55,6 +64,7 @@ class Document(WorkspaceScopedModel):
             models.Index(fields=["workspace", "category"], name="doc_ws_category_idx"),
             models.Index(fields=["workspace", "-created_at"], name="doc_ws_created_idx"),
             models.Index(fields=["loan"], name="doc_loan_idx"),
+            models.Index(fields=["insurance_policy"], name="doc_policy_idx"),
         ]
 
     def __str__(self) -> str:

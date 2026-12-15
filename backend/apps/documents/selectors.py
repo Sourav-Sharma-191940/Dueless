@@ -36,7 +36,7 @@ def needing_attention(workspace, today: date):
     """Documents that have expired or expire within 30 days, soonest first."""
     return (
         _ready(workspace)
-        .select_related("loan")
+        .select_related("loan", "insurance_policy")
         .filter(expires_on__lte=today + timedelta(days=EXPIRING_SOON_DAYS))
         .order_by("expires_on", "name")[:EXPIRING_LIMIT]
     )

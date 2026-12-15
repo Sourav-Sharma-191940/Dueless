@@ -4,9 +4,11 @@ import {
   CreditCard,
   FileText,
   LayoutDashboard,
+  PiggyBank,
   ReceiptText,
   RefreshCw,
   Settings,
+  ShieldCheck,
   TrendingUp,
   type LucideIcon,
 } from "lucide-react";
@@ -27,6 +29,8 @@ export const navItems: NavItem[] = [
   { label: "Loans & EMIs", icon: CircleDollarSign, href: "/loans" },
   { label: "Subscriptions", icon: RefreshCw, href: "/subscriptions" },
   { label: "Bills & Payments", icon: CreditCard, href: "/bills" },
+  { label: "Insurance", icon: ShieldCheck, href: "/insurance" },
+  { label: "Investments", icon: PiggyBank, href: "/investments" },
   { label: "Reminders", icon: Clock3, href: "/reminders" },
   { label: "Analytics", icon: TrendingUp, href: "/analytics" },
 ];

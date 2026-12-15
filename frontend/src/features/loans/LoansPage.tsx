@@ -38,7 +38,10 @@ import { ScheduleModal } from "./components/ScheduleModal";
 
 export function LoansPage({
   renderDocuments,
+  attachFiles,
 }: {
+  /** Uploads the files chosen in the Add loan form (supplied by the page route). */
+  attachFiles?: (loanId: string, files: File[]) => Promise<string[]>;
   /**
    * What to show for a loan's documents inside its drawer. The page supplies it because a feature
    * cannot import another feature (the Documents feature owns that panel).
@@ -340,6 +343,7 @@ export function LoansPage({
 
       {addOpen && (
         <AddLoanModal
+          attachFiles={attachFiles}
           onClose={() => setAddOpen(false)}
           onSaved={() => {
             setAddOpen(false);

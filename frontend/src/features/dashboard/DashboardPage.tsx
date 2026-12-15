@@ -8,8 +8,10 @@ import {
   CircleDollarSign,
   CreditCard,
   FileText,
+  PiggyBank,
   ReceiptText,
   RefreshCw,
+  ShieldCheck,
   TrendingDown,
   TrendingUp,
   type LucideIcon,
@@ -37,6 +39,8 @@ const kindIcon: Record<PaymentKind, LucideIcon> = {
   "Loan EMI": CircleDollarSign,
   Bill: CreditCard,
   Subscription: RefreshCw,
+  Insurance: ShieldCheck,
+  Investment: PiggyBank,
 };
 const statusTone: Record<PaymentStatus, Tone> = {
   Overdue: "rose",
